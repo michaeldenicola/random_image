@@ -190,6 +190,14 @@ def filter_images(
 
 
 # ============== PAGES ============== #
+def source_caption(source) -> str:
+    """Describe the saved collection without guessing when metadata is missing."""
+    label = {"likes": "Likes", "created": "Created"}.get(
+        str(source).strip().lower(), "Unknown"
+    )
+    return f"Source: {label}"
+
+
 def page_random():
     """Random image viewer with Pinterest-style gallery."""
     st.title("🎲 Random Images")
@@ -273,7 +281,7 @@ def page_random():
             # Create a card-like container
             with st.container():
                 # Image
-                st.image(image_data['url'], use_container_width=True)
+                st.image(image_data['url'], caption=source_caption(image_data.get('source')), use_container_width=True)
                 
                 # Show prompt preview on hover (using expander as workaround)
                 if image_data.get('prompt'):
@@ -337,7 +345,7 @@ def page_search():
             cols = st.columns(4)
             for idx, (_, row) in enumerate(sampled.iterrows()):
                 with cols[idx % 4]:
-                    st.image(row['url'], use_container_width=True)
+                    st.image(row['url'], caption=source_caption(row.get('source')), use_container_width=True)
                     if row.get('prompt'):
                         st.caption(row['prompt'][:50] + "..." if len(str(row['prompt'])) > 50 else row['prompt'])
             
@@ -419,7 +427,7 @@ def page_stats():
     cols = st.columns(4)
     for idx, (_, row) in enumerate(recent.iterrows()):
         with cols[idx % 4]:
-            st.image(row['url'], use_container_width=True)
+            st.image(row['url'], caption=source_caption(row.get('source')), use_container_width=True)
 
 
 def page_gallery():
@@ -466,7 +474,7 @@ def page_gallery():
     cols = st.columns(4)
     for idx, (_, row) in enumerate(page_images.iterrows()):
         with cols[idx % 4]:
-            st.image(row['url'], use_container_width=True)
+            st.image(row['url'], caption=source_caption(row.get('source')), use_container_width=True)
             if st.button("View", key=f"view_{row['job_id']}"):
                 st.session_state.selected_image = row.to_dict()
     
