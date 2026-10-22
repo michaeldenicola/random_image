@@ -475,7 +475,10 @@ def page_gallery():
     for idx, (_, row) in enumerate(page_images.iterrows()):
         with cols[idx % 4]:
             st.image(row['url'], caption=source_caption(row.get('source')), use_container_width=True)
-            if st.button("View", key=f"view_{row['job_id']}"):
+            # image_id is unique per image (a job can have several liked images);
+            # older manifests only have job_id, so fall back to it plus position.
+            image_key = row.get('image_id') or f"{row['job_id']}_{start_idx + idx}"
+            if st.button("View", key=f"view_{image_key}"):
                 st.session_state.selected_image = row.to_dict()
     
     st.caption(f"Page {page} of {total_pages}")
