@@ -8,7 +8,7 @@ import gzip
 import numpy as np
 
 
-def build(library):
+def build(library, recovered=None):
     url = "https://inklungsbucket.s3.us-east-2.amazonaws.com/manifest/manifest.json.gz"
     with urlopen(url,timeout=35) as response:
         payload = response.read()
@@ -27,8 +27,19 @@ def build(library):
         if i in allowed and sig==allowed[i][1]:
             keys.append(hashlib.sha256(allowed[i][0].encode()).digest()[:12])
             features.append(np.frombuffer(vec,dtype="<f4"))
-    print(len(keys),len(allowed),flush=True)
     assert len(keys)==len(set(keys))==len(allowed)
+    if recovered:
+        entries=json.loads((recovered/"web.json").read_text(encoding="utf-8"))
+        vectors=sqlite3.connect((recovered/"features.sqlite").as_uri()+"?mode=ro",uri=True)
+        for entry in entries:
+            if "existing" in entry:
+                continue
+            filename=entry["url"].rsplit("/",1)[1]
+            vec=vectors.execute("SELECT vec FROM vectors WHERE filename=?",(filename,)).fetchone()[0]
+            keys.append(hashlib.sha256(entry["image_id"].encode()).digest()[:12])
+            features.append(np.frombuffer(vec,dtype="<f4"))
+        assert len(keys)==len(set(keys))<65536
+    print(len(keys),"images",flush=True)
     matrix=np.stack(features)
     ranks=[]
     for start in range(0,len(matrix),256):
@@ -42,4 +53,4 @@ def build(library):
 
 if __name__=="__main__":
     import sys
-    build(Path(sys.argv[1]).resolve())
+    build(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve() if len(sys.argv)>2 else None)

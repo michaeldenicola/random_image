@@ -17,12 +17,15 @@ from PIL import Image, ImageOps
 
 HOST = "inklungsbucket.s3.us-east-2.amazonaws.com"
 MANIFEST = f"https://{HOST}/manifest/manifest.json.gz"
+RECOVERED = f"https://{HOST}/manifest/recovered-v1.json.gz"
 
 
 def public_image(url):
     u = urlsplit(url)
     return (u.scheme == "https" and u.netloc == HOST and not u.query and not u.fragment
-            and u.path.startswith(("/likes/", "/created/")) and ".." not in u.path and "%" not in u.path)
+            and (u.path.startswith(("/likes/", "/created/")) or
+                 re.fullmatch(r"/recovered/v1/[0-9a-f]{64}\.(png|webp)",u.path) is not None)
+            and ".." not in u.path and "%" not in u.path)
 
 
 def references(prompt):
@@ -36,6 +39,28 @@ def read_manifest(url):
     return json.loads(gzip.decompress(r.content) if r.content[:2]==b"\x1f\x8b" else r.content)["images"]
 
 
+def merge_recovered(base, extra):
+    """An existing public match keeps its stable ID, source, URL and original prompt."""
+    result={r["image_id"]:r for r in base}
+    for r in extra:
+        ident=r.get("existing") or r["image_id"]
+        if r.get("existing"):
+            if ident not in result:
+                continue
+            old=result[ident]
+            merged=dict(old,catalog_prompt=old.get("prompt"))
+            for k in ("model_version","seed","aspect_ratio","prompt","created_at"):
+                if r.get(k):
+                    merged[k]=r[k]
+        else:
+            if ident in result or r.get("source")!="recovered" or not public_image(r["url"]):
+                raise ValueError("Unexpected recovery entry")
+            merged=dict(r)
+        result[ident]=dict(merged,recovered=True,output=r["job_id"],kind=r["kind"],
+                           dimensions=r["dimensions"],omitted=r["omitted"])
+    return list(result.values())
+
+
 class Collection:
     def __init__(self, rows, ranks=None):
         self.images={}
@@ -44,6 +69,7 @@ class Collection:
         self.models=Counter()
         self.months=Counter()
         self.sources=Counter()
+        self.kinds=Counter()
         for x in rows:
             ident=x.get("image_id") or x["job_id"]
             if not public_image(x["url"]) or ident in self.images:
@@ -54,7 +80,11 @@ class Collection:
             codes=references(text)
             self.images[ident]=dict(id=ident,url=x["url"],source=x["source"],date=date,model=model,
                  ratio=x.get("aspect_ratio") or "",seed=x.get("seed"),prompt=text,codes=codes)
-            self.search[ident]=(ident+" "+text).casefold()
+            if x.get("recovered"):
+                self.images[ident].update({k:x.get(k) for k in
+                    ("recovered","output","kind","dimensions","omitted","catalog_prompt")})
+                self.kinds[x["kind"]]+=1
+            self.search[ident]=" ".join([ident,x.get("output",""),text,x.get("catalog_prompt") or ""]).casefold()
             self.codes.update(codes)
             self.sources[x["source"]]+=1
             if model:
@@ -75,7 +105,8 @@ class Collection:
                     self.neighbors[k]=[keys[i] for i in indices if i<count and keys[i]]
         self.stats=dict(total=len(self.images),models=dict(self.models.most_common()),
                         sources=dict(self.sources),months=dict(sorted(self.months.items(),reverse=True)),
-                        codes=self.codes.most_common(),indexed=len(self.neighbors))
+                        codes=self.codes.most_common(),indexed=len(self.neighbors),
+                        recovered=sum(self.kinds.values()),kinds=dict(self.kinds.most_common()))
 
     def page(self,q):
         terms=str(q.get("text",""))[:256].casefold().strip()
@@ -88,7 +119,8 @@ class Collection:
         source,model,code,month,start,end=(q.get(k) for k in ("source","model","code","month","start","end"))
         def passes(k):
             x=self.images[k]
-            return ((not source or x["source"]==source) and (not model or x["model"]==model)
+            return ((not source or x["source"]==source or (source=="recovered" and x.get("recovered")))
+                and (not q.get("kind") or x.get("kind")==q["kind"]) and (not model or x["model"]==model)
                 and (not month or x["date"].startswith(month))
                 and (not start or x["date"]>=start) and (not end or x["date"] and x["date"]<=end)
                 and (not code or code in x["codes"]) and (not terms or terms in self.search[k]))
@@ -116,7 +148,7 @@ def thumbnail(url):
                 raise ValueError("Oversize file")
             data.write(chunk)
     with Image.open(data) as im:
-        if im.width*im.height>24000000:
+        if im.width*im.height>50000000:
             raise ValueError("Oversize image")
         im.thumbnail((400,540),Image.Resampling.LANCZOS)
         buff=io.BytesIO()

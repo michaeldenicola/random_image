@@ -6,7 +6,7 @@ import runpy
 
 import streamlit as st
 
-from collection_data import Collection, MANIFEST, read_manifest, thumbnail
+from collection_data import Collection, MANIFEST, RECOVERED, merge_recovered, read_manifest, thumbnail
 
 ROOT=Path(__file__).parent
 
@@ -29,7 +29,12 @@ def catalog():
         url=st.secrets.get("MANIFEST_URL",MANIFEST)
     except FileNotFoundError:
         url=MANIFEST
-    return Collection(read_manifest(url),(ROOT/"neighbors.bin").read_bytes())
+    base=read_manifest(url)
+    ranks=(ROOT/"neighbors.bin").read_bytes()
+    try:
+        return Collection(merge_recovered(base,read_manifest(RECOVERED)),ranks)
+    except Exception:
+        return Collection(base,ranks)
 
 
 @st.cache_resource
@@ -66,6 +71,8 @@ except Exception:
 
 if "first_shuffle" not in st.session_state:
     st.session_state.first_shuffle=token_hex(8)
+if not library.stats["recovered"]:
+    st.warning("The recovered collection is temporarily unavailable. The main catalog is still here.")
 component=st.components.v2.component("inklings_gallery",
     html=(ROOT/"gallery.html").read_text(encoding="utf8"),
     css=(ROOT/"gallery.css").read_text(encoding="utf8"),

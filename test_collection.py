@@ -3,7 +3,7 @@ import hashlib
 import struct
 import unittest
 from pathlib import Path
-from collection_data import Collection, HOST, public_image, references
+from collection_data import Collection, HOST, public_image, references, merge_recovered
 
 
 def image(n):
@@ -46,6 +46,24 @@ class CatalogTest(unittest.TestCase):
             self.assertNotIn(i,ids)
             self.assertEqual(len(set(ids)),16)
             self.assertLess(max(ids),count)
+
+    def test_recovery(self):
+        source=image(1)
+        common=dict(job_id="restored-job",prompt="Alternate --sref 501",kind="Single",
+                    created_at="2024-02-01",dimensions=[768,1536],omitted=True)
+        alias=dict(common,existing="job_1")
+        new=dict(common,image_id="fresh",source="recovered",
+                 url="https://"+HOST+"/recovered/v1/"+"a"*64+".png")
+        library=Collection(merge_recovered([source],[alias,new]))
+        self.assertEqual(library.stats["total"],2)
+        self.assertEqual(library.page({"source":"recovered","kind":"Single"})["total"],2)
+        self.assertEqual(library.page({"source":"created","text":"restored-job"})["total"],1)
+        self.assertEqual(library.images["job_1"]["catalog_prompt"],source["prompt"])
+        self.assertEqual(library.images["job_1"]["url"],source["url"])
+        self.assertEqual(library.page({"code":"501"})["total"],2)
+        with self.assertRaises(ValueError):
+            merge_recovered([source],[new,new])
+        self.assertFalse(public_image("https://"+HOST+"/recovered/v1/private.png"))
 
     def test_missing_neighbors(self):
         raw=b"".join(hashlib.sha256(f"job_{i}".encode()).digest()[:12] for i in range(17))

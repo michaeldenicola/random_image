@@ -9,7 +9,8 @@
 <div class="bar sheet"><select id="sheetRange" aria-label="Images on sheet"></select><button id="sheet">Prepare offline sheet</button><a id="download" hidden download="inklungs-references.jpg">Save JPEG ↓</a></div></div>
 <div class="bar" id="tools"><input id="search" type="search" placeholder="Search prompts or job IDs" aria-label="Search library"><button id="filters">Filters</button><button id="reset">Reset</button></div>
 <div id="options" hidden>
-<label>Source<select id="source"><option value="">All sources</option><option value="created">Created</option><option value="likes">Likes</option></select></label>
+<label>Source<select id="source"><option value="">All sources</option><option value="created">Created</option><option value="likes">Likes</option><option value="recovered">Recovered</option></select></label>
+<label>Recovered type<select id="kind"><option value="">Any type</option></select></label>
 <label>Model<select id="model"><option value="">All models</option></select></label>
 <label>Month<select id="month"><option value="">All months</option></select></label>
 <label>Style code<input id="code" inputmode="numeric" placeholder="Any --sref"></label>
@@ -18,7 +19,7 @@
 <label>Columns<select id="columns"><option value="">Auto</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
 </div>
 <div id="similarBar" hidden><button id="back">← Back to results</button><p>Ranked by visual resemblance</p></div>
-<div class="line info"><p id="count" role="status"></p><button id="quality">Compact previews</button></div>
+<div class="line info"><p id="count" role="status"></p><button id="recovered" hidden>Recovered</button><button id="quality">Compact previews</button></div>
 <div id="grid"></div><div class="bar pager"><button id="prev">← Previous</button><button id="top">↑ Top</button><button id="next">Next →</button></div>
 </section>
 <section id="styles" hidden><small>PROMPT DNA</small><h1>Style Explorer</h1><p>Explore numeric --sref codes recorded in public prompts.</p><input id="findCode" type="search" placeholder="Find a code" aria-label="Find style code"><div id="codes"></div></section>
@@ -28,6 +29,7 @@
 <div class="line"><small id="label"></small><button id="close">Close</button></div>
 <div class="bar"><button id="previous">←</button><button id="following">→</button><button id="pin">Pin</button><button id="similar" class="accent">Find similar</button></div>
 <div class="bar"><select id="saveTo" aria-label="Add to board"></select><button id="add">Add</button></div>
-<p id="prompt"></p><div id="dna"></div>
+<p id="prompt"></p><div id="dna"></div><p id="redaction" hidden>Private references or profile details omitted.</p>
+<details id="catalogPrompt" hidden><summary>Earlier catalog prompt</summary><p></p></details>
 <div class="bar"><button id="copy">Copy prompt</button><a id="original" target="_blank" rel="noreferrer">Original ↗</a></div><code id="identifier"></code>
 </aside></div></dialog><div id="toast" role="status" hidden></div></main>

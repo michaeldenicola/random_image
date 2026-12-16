@@ -10,7 +10,7 @@ export default function(component){
     const b=el("button",label,cls);b.onclick=fn;return b;
   };
   const fmt=n=>n.toLocaleString("en-US");
-  const fields=["source","month","model","code","start","end"];
+  const fields=["source","kind","month","model","code","start","end"];
   const nav=[...app.querySelectorAll("nav button")];
   const storage="ink.public.v1";
   let saved={boards:[{name:"Pinned",ids:[]}],light:false,compact:true};
@@ -106,9 +106,12 @@ export default function(component){
     if(stats)return;
     stats=s;
     options("model",Object.keys(s.models));options("month",Object.keys(s.months));
-    for(const [label,n] of [["Images",s.total],["Created",s.sources.created],["Likes",s.sources.likes],["Indexed",s.indexed]]){
+    options("kind",Object.keys(s.kinds));
+    for(const [label,n] of [["Images",s.total],["Created",s.sources.created],["Likes",s.sources.likes],["New recoveries",s.sources.recovered]]){
       const d=el("div",label);d.append(el("b",fmt(n||0)));$("numbers").append(d);
     }
+    const summary=el("p",fmt(s.indexed)+" visually indexed · "+fmt(s.recovered)+" recovered records including "+fmt(s.recovered-(s.sources.recovered||0))+" existing matches.");
+    summary.style.gridColumn="1 / -1";$("numbers").append(summary);
     for(const [label,counts] of [["Models",s.models],["By month",s.months]]){
       const chart=el("div","","chart");chart.append(el("b",label));
       for(const [name,n] of Object.entries(counts)){
@@ -142,6 +145,7 @@ export default function(component){
     $("boards").hidden=name!=="Saved";
     $("shuffle").hidden=name!=="Discover";
     $("similarBar").hidden=name!=="Similar";
+    $("recovered").hidden=name==="Similar"||!stats.recovered;
     $("tools").hidden=name==="Similar";
     if(name==="Similar")$("options").hidden=true;
     $("title").textContent=name;
@@ -154,10 +158,19 @@ export default function(component){
   nav.forEach(b=>b.onclick=()=>{reset();section(b.textContent)});
   $("filters").onclick=()=>$("options").hidden=!$("options").hidden;
   $("reset").onclick=()=>{reset();query()};
+  $("recovered").onclick=()=>{
+    $("source").value=$("source").value==="recovered"?"":"recovered";
+    $("kind").value="";
+    query();
+  };
+  $("kind").onchange=()=>{if($("kind").value)$("source").value="recovered";query()};
   $("shuffle").onclick=()=>{shuffle=nonce();query()};
   $("refresh").onclick=()=>location.reload();
   $("columns").onchange=render;
-  for(const id of [...fields,"size"])$(id).onchange=()=>query();
+  for(const id of [...fields,"size"])if(id!=="kind")$(id).onchange=()=>{
+    if(id==="source")$("kind").value="";
+    query();
+  };
   $("search").oninput=()=>{clearTimeout(queryTimer);queryTimer=setTimeout(()=>query(),300)};
   function query(start=0){
     clearSheet();
@@ -251,7 +264,7 @@ export default function(component){
       image.alt=r.prompt||"Open image";image.dataset.key=r.id;image.dataset.url=r.url;
       image.onerror=()=>{image.alt="Preview unavailable"};
       tile.setAttribute("aria-label","Open image "+(i+1));tile.append(image);star(pin,r.id);
-      card.append(tile,pin,el("small",[r.source,r.model].filter(Boolean).join(" / ")));
+      card.append(tile,pin,el("small",[r.recovered?"Recovered":r.source,r.model].filter(Boolean).join(" / ")));
       stacks[i%cols].append(card);
       observer.observe(image);
     });
@@ -271,14 +284,19 @@ export default function(component){
     if(!$("viewer").open)$("viewer").showModal();
     $("viewer").scrollTop=0;
     $("large").src=r.url;$("original").href=r.url;
-    $("label").textContent=[r.source,r.date].filter(Boolean).join(" / ");
-    $("identifier").textContent=r.id;
+    $("label").textContent=[r.recovered?"Recovered":r.source,r.kind,r.date].filter(Boolean).join(" / ");
+    $("identifier").textContent=r.output||r.id;
+    $("redaction").hidden=!r.omitted;
+    $("catalogPrompt").hidden=!r.catalog_prompt||r.catalog_prompt===r.prompt;
+    $("catalogPrompt").open=false;
+    $("catalogPrompt").querySelector("p").textContent=r.catalog_prompt||"";
     $("pin").textContent=boards[0].ids.includes(r.id)?"Unpin":"Pin";
     $("similar").disabled=!r.similar;
     $("previous").disabled=i===0;$("following").disabled=i===rows.length-1;
     $("prompt").textContent=r.prompt||"No public prompt recorded.";
     $("copy").disabled=!r.prompt;$("copy").textContent="Copy prompt";
     $("dna").replaceChildren();
+    if(r.dimensions)$("dna").append(el("span",r.dimensions.join(" × ")));
     for(const text of [r.model,r.ratio,r.seed!=null?"Seed "+r.seed:""])if(text)$("dna").append(el("span",text));
     for(const match of r.prompt.matchAll(/--(chaos|c|s|stylize|sw|cw|weird|w)\s+(\d+)/gi)){
       $("dna").append(el("span","--"+match[1]+" "+match[2]));
@@ -346,6 +364,9 @@ export default function(component){
     }
     if(d.seq!==request)return;
     request="";setStats(d.stats);rows=d.rows;offset=d.offset;total=d.total;
+    $("recovered").hidden=mode==="Similar"||!stats.recovered;
+    $("recovered").classList.toggle("accent",$("source").value==="recovered");
+    $("recovered").setAttribute("aria-pressed",$("source").value==="recovered");
     $("sheetRange").replaceChildren();
     for(let i=0;i<rows.length;i+=12)$("sheetRange").add(new Option("Images "+(offset+i+1)+"–"+(offset+Math.min(rows.length,i+12)),i));
     $("sheet").disabled=!rows.length;

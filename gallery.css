@@ -30,6 +30,8 @@ p{color:var(--muted);margin:10px 0}
 #download{color:var(--accent)}
 #board,#saveTo{flex:1;min-width:0}
 .info{margin:8px 0;font-size:14px}
+#recovered{margin-left:auto}
+#recovered[aria-pressed=true]::before{content:"✓ "}
 #grid{display:grid;gap:15px;grid-template-columns:repeat(var(--cols),minmax(0,1fr));align-items:start}
 .stack{display:grid;gap:16px;min-width:0}
 article{position:relative;min-width:0}
@@ -69,6 +71,7 @@ aside .bar,#dna{margin:16px 0}
  .bar,.line,#grid,.stack{gap:8px}
  button,select,input,a{padding:9px 10px}
  .info{font-size:12px;gap:0}
+ #recovered{padding:7px;margin-inline:auto}
  #quality{padding:7px 2px}
  #numbers{grid-template-columns:repeat(2,minmax(0,1fr))}
  #codes button{padding:10px}#codes b{font-size:17px}
