@@ -13,7 +13,7 @@
 <label>Recovered type<select id="kind"><option value="">Any type</option></select></label>
 <label>Model<select id="model"><option value="">All models</option></select></label>
 <label>Month<select id="month"><option value="">All months</option></select></label>
-<label>Style code<input id="code" inputmode="numeric" placeholder="Any --sref"></label>
+<label>Style code<input id="code" placeholder="Code or reference URL"></label>
 <label>From<input id="start" type="date"></label><label>Through<input id="end" type="date"></label>
 <label>Page size<select id="size"><option>12</option><option selected>24</option><option>50</option><option>100</option></select></label>
 <label>Columns<select id="columns"><option value="">Auto</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
@@ -22,14 +22,19 @@
 <div class="line info"><p id="count" role="status"></p><button id="recovered" hidden>Recovered</button><button id="quality">Compact previews</button></div>
 <div id="grid"></div><div class="bar pager"><button id="prev">← Previous</button><button id="top">↑ Top</button><button id="next">Next →</button></div>
 </section>
-<section id="styles" hidden><small>PROMPT DNA</small><h1>Style Explorer</h1><p>Explore numeric --sref codes recorded in public prompts.</p><input id="findCode" type="search" placeholder="Find a code" aria-label="Find style code"><div id="codes"></div></section>
+<section id="styles" hidden><small>PROMPT DNA</small><h1>Style Explorer</h1><p id="styleSummary"></p>
+<div class="bar"><input id="findCode" type="search" placeholder="Search code or URL" aria-label="Search style references">
+<select id="styleType" aria-label="Reference type"><option value="">All references</option><option value="number">Numeric codes</option><option value="url">Image links</option></select>
+<select id="styleSource" aria-label="Image source"><option value="">All sources</option><option value="created">Created</option><option value="likes">Likes</option><option value="recovered">Recovered</option></select>
+<select id="styleSort" aria-label="Sort references"><option value="most">Most used</option><option value="least">Least used</option></select></div>
+<div id="codes"></div><div class="bar"><button id="stylePrev">← Previous</button><span id="styleRange"></span><button id="styleNext">Next →</button></div></section>
 <section id="stats" hidden><small>COLLECTION</small><h1>Library statistics</h1><div id="numbers"></div></section>
 <footer><button id="refresh">Reload library</button><a href="?classic=1" target="_self">Classic browser ↗</a></footer>
 <dialog id="viewer"><div id="spread"><div id="art"><img id="large" alt="Selected artwork"></div><aside>
 <div class="line"><small id="label"></small><button id="close">Close</button></div>
 <div class="bar"><button id="previous">←</button><button id="following">→</button><button id="pin">Pin</button><button id="similar" class="accent">Find similar</button></div>
 <div class="bar"><select id="saveTo" aria-label="Add to board"></select><button id="add">Add</button></div>
-<p id="prompt"></p><div id="dna"></div><p id="redaction" hidden>Private references or profile details omitted.</p>
+<p id="prompt"></p><small>Prompt DNA</small><div id="dna"></div><div id="refs" class="bar"></div><p id="redaction" hidden>Private references or profile details omitted.</p>
 <details id="catalogPrompt" hidden><summary>Earlier catalog prompt</summary><p></p></details>
-<div class="bar"><button id="copy">Copy prompt</button><a id="original" target="_blank" rel="noreferrer">Original ↗</a></div><code id="identifier"></code>
+<div class="bar"><button id="copy">Copy prompt</button><button id="copyRef">Copy --sref</button><a id="job" target="_blank" rel="noreferrer">Open Niji job ↗</a><a id="original" target="_blank" rel="noreferrer">Full size ↗</a></div><code id="identifier"></code>
 </aside></div></dialog><div id="toast" role="status" hidden></div></main>

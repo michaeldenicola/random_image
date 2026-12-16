@@ -20,6 +20,17 @@ MANIFEST = f"https://{HOST}/manifest/manifest.json.gz"
 RECOVERED = f"https://{HOST}/manifest/recovered-v1.json.gz"
 
 
+SETTINGS = f"https://{HOST}/manifest/style-settings-v1.json.gz"
+
+
+def job_link(x):
+    job=x.get("output") or x.get("job_id","")
+    idx=0 if x.get("output") else x.get("image_index")
+    if not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}",job,re.I):
+        return ""
+    return f"https://nijijourney.com/jobs/{job}?index={idx if isinstance(idx,int) and idx>=0 else 0}"
+
+
 def public_image(url):
     u = urlsplit(url)
     return (u.scheme == "https" and u.netloc == HOST and not u.query and not u.fragment
@@ -62,10 +73,10 @@ def merge_recovered(base, extra):
 
 
 class Collection:
-    def __init__(self, rows, ranks=None):
+    def __init__(self, rows, ranks=None, settings=None):
         self.images={}
         self.search={}
-        self.codes=Counter()
+        self.styles={}
         self.models=Counter()
         self.months=Counter()
         self.sources=Counter()
@@ -77,15 +88,24 @@ class Collection:
             text=x.get("prompt") or ""
             model=x.get("model_version") or ""
             date=(x.get("created_at") or "")[:10]
-            codes=references(text)
+            flags=(settings or {}).get(ident,{})
+            if flags.get("niji"):
+                model="Niji "+flags["niji"][0]
+            elif flags.get("v"):
+                model="v"+flags["v"][0]
+            refs=flags.get("sref") or references(text)
+            codes=list(dict.fromkeys(ref.split("::")[0] for ref in refs))
             self.images[ident]=dict(id=ident,url=x["url"],source=x["source"],date=date,model=model,
-                 ratio=x.get("aspect_ratio") or "",seed=x.get("seed"),prompt=text,codes=codes)
+                 ratio=flags.get("ar",[x.get("aspect_ratio") or ""])[0],
+                 seed=flags.get("seed",[x.get("seed")])[0],prompt=text,codes=codes,
+                 flags=flags,jobUrl=job_link(x))
             if x.get("recovered"):
                 self.images[ident].update({k:x.get(k) for k in
                     ("recovered","output","kind","dimensions","omitted","catalog_prompt")})
                 self.kinds[x["kind"]]+=1
-            self.search[ident]=" ".join([ident,x.get("output",""),text,x.get("catalog_prompt") or ""]).casefold()
-            self.codes.update(codes)
+            self.search[ident]=" ".join([ident,x.get("output",""),text," ".join(codes),x.get("catalog_prompt") or ""]).casefold()
+            for code in codes:
+                self.styles.setdefault(code,[]).append(ident)
             self.sources[x["source"]]+=1
             if model:
                 self.models[model]+=1
@@ -105,13 +125,33 @@ class Collection:
                     self.neighbors[k]=[keys[i] for i in indices if i<count and keys[i]]
         self.stats=dict(total=len(self.images),models=dict(self.models.most_common()),
                         sources=dict(self.sources),months=dict(sorted(self.months.items(),reverse=True)),
-                        codes=self.codes.most_common(),indexed=len(self.neighbors),
+                        styleCount=len(self.styles),styled=sum(bool(x["codes"]) for x in self.images.values()),indexed=len(self.neighbors),
                         recovered=sum(self.kinds.values()),kinds=dict(self.kinds.most_common()))
 
     def page(self,q):
         terms=str(q.get("text",""))[:256].casefold().strip()
         mode=q.get("mode","Discover")
         base=self.images
+        if mode=="Styles":
+            source=q.get("styleSource")
+            kind=q.get("styleType")
+            cards=[]
+            for code,ids in self.styles.items():
+                if terms not in code.casefold() or (kind and (kind=="url")!=code.startswith("https://")):
+                    continue
+                if source:
+                    ids=[k for k in ids if self.images[k]["source"]==source or
+                         (source=="recovered" and self.images[k].get("recovered"))]
+                if ids:
+                    cards.append((code,ids))
+            cards.sort(key=lambda pair:len(pair[1]),reverse=q.get("sort")!="least")
+            offset=max(0,min(int(q.get("offset",0)),max(0,(len(cards)-1)//12*12)))
+            page=cards[offset:offset+12]
+            rows={k:dict(id=k,url=self.images[k]["url"]) for _,ids in page for k in ids[:3]}
+            return dict(total=len(cards),offset=offset,rows=list(rows.values()),
+                        cards=[dict(code=c,count=len(ids),ids=ids[:3],
+                            models=list(dict.fromkeys(self.images[i]["model"] for i in ids if self.images[i]["model"]))[:3])
+                            for c,ids in page])
         if mode=="Similar":
             base=self.neighbors.get(q.get("focus"),[])
         elif mode=="Saved":

@@ -84,3 +84,17 @@ aside .bar,#dna{margin:16px 0}
  #close{position:absolute;top:10px;right:10px}
  #previous,#following{min-width:44px}
 }
+#ink #codes{grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:18px}
+#ink #codes button{min-width:0;overflow:hidden;padding:0 0 14px;max-width:500px}
+#codes .strip{display:flex;aspect-ratio:2/1;gap:2px;background:var(--paper);margin-bottom:12px}
+#codes .strip img{width:0;flex:1;min-width:0;object-fit:cover;height:100%;background:var(--card)}
+#codes .line{padding:0 14px;flex-wrap:wrap;gap:6px}
+#ink #codes b{font-size:18px;overflow-wrap:anywhere}
+#codes .line span{color:var(--accent,#ff8157);font-weight:700}
+#codes small{display:block;padding:6px 14px 0}
+#styles .bar{flex-wrap:wrap}
+#findCode{flex:1 1 210px;min-width:0}
+#refs{margin:0 0 14px;flex-wrap:wrap}
+.refGroup{display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:100%}
+#refs button{white-space:normal;overflow-wrap:anywhere;text-align:left;background:#fa64251c;font-size:13px}
+#refs a{font-size:12px}

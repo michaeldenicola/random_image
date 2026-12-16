@@ -121,22 +121,35 @@ export default function(component){
       }
       $("numbers").append(chart);
     }
-    codes();
+    $("styleSummary").textContent=fmt(s.styleCount)+" references across "+fmt(s.styled)+" images · Select a card to browse its images.";
   }
-  function codes(){
+  function codes(cards){
     $("codes").replaceChildren();
-    for(const [code,n] of stats.codes){
-      if(!code.includes($("findCode").value.trim()))continue;
-      const b=button("",()=>useCode(code));
-      b.append(el("small","--sref"),el("b",code),el("span",n+" images"));$("codes").append(b);
+    for(const {code,count,ids,models} of cards){
+      const b=button("",()=>useCode(code,$("styleSource").value));
+      const strip=el("div","","strip");
+      for(const id of ids){
+        const image=el("img");
+        image.dataset.key=id;image.dataset.url=rows.find(r=>r.id===id).url;
+        image.alt="";strip.append(image);observer.observe(image);
+      }
+      const line=el("div","","line");
+      line.append(el("b",code.replace("https://s.mj.run/","")),el("span",fmt(count)+(count===1?" image":" images")));
+      b.title=code;
+      b.append(strip,line,el("small",[code.startsWith("https:")?"Image":"--sref",...models].join(" · ")));
+      $("codes").append(b);
     }
-    if(!$("codes").childElementCount)$("codes").textContent="No matching code";
+    if(!cards.length)$("codes").textContent="No matching references";
+    $("styleRange").textContent=total?fmt(offset+1)+"–"+fmt(offset+cards.length)+" of "+fmt(total):"";
+    $("stylePrev").disabled=!offset;$("styleNext").disabled=offset+cards.length>=total;
   }
-  function useCode(code){
+  function useCode(code,source=""){
     if($("viewer").open)$("viewer").close();
-    reset();$("code").value=code;section("Gallery");$("options").hidden=false;
+    reset();$("source").value=source;$("code").value=code;section("Gallery");$("options").hidden=false;
   }
-  $("findCode").oninput=codes;
+  $("findCode").oninput=()=>{clearTimeout(queryTimer);queryTimer=setTimeout(()=>query(),250)};
+  for(const id of ["styleType","styleSort","styleSource"])$(id).onchange=()=>query();
+  for(const [id,delta] of [["stylePrev",-12],["styleNext",12]])$(id).onclick=()=>{query(offset+delta);app.scrollIntoView()};
   function reset(){for(const id of [...fields,"search"])$(id).value=""}
   function section(name,start=0){
     clearTimeout(queryTimer);mode=name;tab();
@@ -151,7 +164,7 @@ export default function(component){
     $("title").textContent=name;
     $("caption").textContent=name==="Saved"?"ON THIS DEVICE":name==="Gallery"?"NEWEST FIRST":"INKLUNGS / "+fmt(stats.total)+" IMAGES";
     if(name==="Saved")updateBoards();
-    if(!$("library").hidden)query(start);
+    if(name==="Styles"||!$("library").hidden)query(start);
     else{request="";observer.disconnect();visible.clear()}
     app.scrollIntoView();
   }
@@ -178,6 +191,11 @@ export default function(component){
     observer.disconnect();visible.clear();waiting="";
     request=nonce();
     const q={seq:request,mode,offset:start,shuffle,size:Number($("size").value),text:$("search").value.trim(),focus};
+    if(mode==="Styles"){
+      $("styleRange").textContent="Loading…";
+      send({...q,text:$("findCode").value.trim(),styleType:$("styleType").value,styleSource:$("styleSource").value,sort:$("styleSort").value});
+      return;
+    }
     if(mode==="Saved")q.ids=boards[board].ids;
     for(const k of fields)q[k]=$(k).value;
     $("filters").textContent=fields.some(k=>q[k])?"Filters •":"Filters";
@@ -252,6 +270,7 @@ export default function(component){
     $("sheet").textContent="Ready";
   }
   function render(){
+    if(mode==="Styles"||mode==="Stats")return;
     observer.disconnect();visible.clear();
     const grid=$("grid");grid.replaceChildren();
     cols=Number($("columns").value)||Number(getComputedStyle(app).getPropertyValue("--cols"))||4;
@@ -283,6 +302,7 @@ export default function(component){
     const r=rows[i];
     if(!$("viewer").open)$("viewer").showModal();
     $("viewer").scrollTop=0;
+    $("job").hidden=!r.jobUrl;$("job").href=r.jobUrl||"";
     $("large").src=r.url;$("original").href=r.url;
     $("label").textContent=[r.recovered?"Recovered":r.source,r.kind,r.date].filter(Boolean).join(" / ");
     $("identifier").textContent=r.output||r.id;
@@ -298,10 +318,29 @@ export default function(component){
     $("dna").replaceChildren();
     if(r.dimensions)$("dna").append(el("span",r.dimensions.join(" × ")));
     for(const text of [r.model,r.ratio,r.seed!=null?"Seed "+r.seed:""])if(text)$("dna").append(el("span",text));
-    for(const match of r.prompt.matchAll(/--(chaos|c|s|stylize|sw|cw|weird|w)\s+(\d+)/gi)){
+    const flags=r.flags||{};
+    for(const [name,values] of Object.entries(flags)){
+      if(!["ar","seed","niji","v","sref"].includes(name))$("dna").append(el("span","--"+name+" "+values.join(" ")));
+    }
+    if(!Object.keys(flags).length)for(const match of r.prompt.matchAll(/--(chaos|c|s|stylize|sw|cw|weird|w)\s+(\d+)/gi)){
       $("dna").append(el("span","--"+match[1]+" "+match[2]));
     }
-    r.codes.forEach(code=>$("dna").append(button("--sref "+code,()=>useCode(code))));
+    $("refs").replaceChildren();
+    const refs=flags.sref||r.codes;
+    $("copyRef").hidden=!refs.length;$("copyRef").textContent="Copy --sref";
+    $("copyRef").onclick=async()=>{
+      try{await navigator.clipboard.writeText("--sref "+refs.join(" "));$("copyRef").textContent="Copied"}
+      catch{msg("Clipboard unavailable. Select the reference text instead.")}
+    };
+    for(const ref of refs){
+      const code=ref.split("::")[0];
+      const group=el("div","","refGroup");
+      group.append(button("--sref "+ref,()=>useCode(code)));
+      if(/^https:\/\/s\.mj\.run\/[\w-]+$/.test(code)){
+        const link=el("a","Open ref ↗");link.href=code;link.target="_blank";link.rel="noreferrer";group.append(link);
+      }
+      $("refs").append(group);
+    }
     updateBoards();saveLabel();
   }
   $("saveTo").onchange=saveLabel;
@@ -364,6 +403,7 @@ export default function(component){
     }
     if(d.seq!==request)return;
     request="";setStats(d.stats);rows=d.rows;offset=d.offset;total=d.total;
+    if(d.cards){codes(d.cards);return}
     $("recovered").hidden=mode==="Similar"||!stats.recovered;
     $("recovered").classList.toggle("accent",$("source").value==="recovered");
     $("recovered").setAttribute("aria-pressed",$("source").value==="recovered");

@@ -6,7 +6,7 @@ import runpy
 
 import streamlit as st
 
-from public_collection import Collection, MANIFEST, RECOVERED, merge_recovered, read_manifest, thumbnail
+from public_collection import Collection, MANIFEST, RECOVERED, SETTINGS, merge_recovered, read_manifest, thumbnail
 
 ROOT=Path(__file__).parent
 
@@ -32,9 +32,14 @@ def catalog():
     base=read_manifest(url)
     ranks=(ROOT/"neighbors.bin").read_bytes()
     try:
-        return Collection(merge_recovered(base,read_manifest(RECOVERED)),ranks)
+        settings=read_manifest(SETTINGS)
     except Exception:
-        return Collection(base,ranks)
+        settings={}
+
+    try:
+        return Collection(merge_recovered(base,read_manifest(RECOVERED)),ranks,settings)
+    except Exception:
+        return Collection(base,ranks,settings)
 
 
 @st.cache_resource

@@ -71,3 +71,28 @@ class CatalogTest(unittest.TestCase):
         data=Collection([image(0),image(3),image(18)],raw)
         self.assertEqual(data.neighbors["job_0"],["job_3"])
         self.assertNotIn("job_18",data.neighbors)
+
+class StyleCardsTest(unittest.TestCase):
+    def test_settings_and_job(self):
+        job="ff348104-defc-4959-b307-87106b00ea9b"
+        x=dict(image(1),job_id=job,image_index=2,model_version="Niji 7")
+        ref="https://s.mj.run/demo"
+        flags=dict(niji=["6"],sref=[ref+"::5","1858162139"],chaos=["50"])
+        lib=Collection([x],settings={"job_1":flags})
+        self.assertEqual(lib.images["job_1"]["jobUrl"],f"https://nijijourney.com/jobs/{job}?index=2")
+        self.assertEqual(lib.images["job_1"]["model"],"Niji 6")
+        self.assertEqual(lib.page(dict(mode="Styles",styleType="url"))["cards"][0]["code"],ref)
+        self.assertEqual(lib.page(dict(code=ref))["rows"][0]["flags"]["sref"][0],ref+"::5")
+        self.assertEqual(lib.page(dict(mode="Styles",styleSource="likes"))["total"],0)
+
+    def test_preview_page_and_recovered_job(self):
+        rows=[dict(image(n),prompt="--sref "+str(n)) for n in range(15)]
+        lib=Collection(rows)
+        page=lib.page(dict(mode="Styles",offset=12))
+        self.assertEqual(len(page["cards"]),3)
+        self.assertEqual(len(page["rows"]),3)
+        self.assertEqual(page["rows"][0]["id"],page["cards"][0]["ids"][0])
+        self.assertFalse(lib.images["job_0"]["jobUrl"])
+        job="ff348104-defc-4959-b307-87106b00ea9b"
+        row=dict(rows[0],output=job,recovered=True,kind="Single")
+        self.assertTrue(Collection([row]).images["job_0"]["jobUrl"].endswith(job+"?index=0"))
