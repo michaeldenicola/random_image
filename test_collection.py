@@ -3,7 +3,7 @@ import hashlib
 import struct
 import unittest
 from pathlib import Path
-from collection_data import Collection, HOST, public_image, references, merge_recovered
+from public_collection import Collection, HOST, public_image, references, merge_recovered
 
 
 def image(n):
