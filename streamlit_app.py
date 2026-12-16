@@ -6,7 +6,7 @@ import runpy
 
 import streamlit as st
 
-from public_collection import Collection, MANIFEST, RECOVERED, SETTINGS, merge_recovered, read_manifest, thumbnail
+from style_collection import Collection, MANIFEST, RECOVERED, SETTINGS, merge_recovered, read_manifest, thumbnail
 
 ROOT=Path(__file__).parent
 
