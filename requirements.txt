@@ -1,5 +1,4 @@
-streamlit
+streamlit==1.68.0
 Pillow
 pandas
-boto3  # Example for AWS S3
-# google-cloud-storage # Example for Google Cloud Storage
+requests

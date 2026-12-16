@@ -1,0 +1,360 @@
+export default function(component){
+  const {parentElement,data,setStateValue}=component;
+  const $=id=>parentElement.querySelector("#"+id);
+  const app=$("ink");
+  if(app.receive){app.receive(data);return}
+  const el=(tag,text="",cls="")=>{
+    const e=document.createElement(tag);e.textContent=text;e.className=cls;return e;
+  };
+  const button=(label,fn,cls="")=>{
+    const b=el("button",label,cls);b.onclick=fn;return b;
+  };
+  const fmt=n=>n.toLocaleString("en-US");
+  const fields=["source","month","model","code","start","end"];
+  const nav=[...app.querySelectorAll("nav button")];
+  const storage="ink.public.v1";
+  let saved={boards:[{name:"Pinned",ids:[]}],light:false,compact:true};
+  try{saved=JSON.parse(localStorage.getItem(storage))||saved}catch{}
+  const boards=saved.boards;
+  let mode="Discover",board=0,shuffle=data.first,offset=0,total=0,rows=[],stats,focus="",active=0;
+  let request="",waiting="",queryTimer,backState,toastTimer,cols=0,sheet=null;
+  const previews=new Map(),visible=new Set();
+  const msg=text=>{
+    clearTimeout(toastTimer);
+    $("toast").textContent=text;$("toast").hidden=false;
+    toastTimer=setTimeout(()=>$("toast").hidden=true,3000);
+  };
+  const save=()=>{try{localStorage.setItem(storage,JSON.stringify(saved))}
+    catch{msg("Browser storage unavailable. Export before closing.")}};
+  function theme(){
+    app.classList.toggle("light",saved.light);
+    $("theme").textContent=saved.light?"☾ Dark":"☼ Light";
+    $("quality").textContent=saved.compact?"Compact previews":"Original quality";
+    $("quality").title="Switch preview quality";
+  }
+  theme();
+  $("theme").onclick=()=>{saved.light=!saved.light;theme();save()};
+  $("quality").onclick=()=>{saved.compact=!saved.compact;theme();save();render()};
+  const nonce=()=>Math.random().toString(36).slice(2);
+  function send(q){setStateValue("request",q)}
+  const tab=()=>nav.forEach(b=>b.classList.toggle("on",b.textContent===mode));
+  function updateBoards(){
+    $("board").replaceChildren(...boards.map((b,i)=>new Option(b.name+" ("+b.ids.length+")",i)));
+    $("board").value=board;
+    $("rename").hidden=$("delete").hidden=!board;
+    $("saveTo").replaceChildren(...boards.slice(1).map((b,i)=>new Option(b.name,i+1)),new Option("+ New board","new"));
+    if(board)$("saveTo").value=board;
+  }
+  function create(name){
+    name=name?.trim().slice(0,70);
+    if(!name)return;
+    const old=boards.findIndex(b=>b.name===name);
+    if(old>=0)return old;
+    boards.push({name,ids:[]});save();return boards.length-1;
+  }
+  $("board").onchange=()=>{board=Number($("board").value);updateBoards();query()};
+  $("newBoard").onclick=()=>{
+    const i=create(prompt("Board name"));if(i===undefined)return;
+    board=i;updateBoards();query();
+  };
+  $("rename").onclick=()=>{
+    const name=prompt("Rename board",boards[board].name)?.trim().slice(0,70);
+    if(name&&!boards.some(b=>b.name===name)){boards[board].name=name;save();updateBoards()}
+  };
+  $("delete").onclick=()=>{
+    if(board&&confirm("Delete this board from this browser?")){
+      boards.splice(board,1);board=0;save();updateBoards();query();
+    }
+  };
+  $("export").onclick=()=>{
+    const a=el("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({boards})],{type:"application/json"}));
+    a.download="inklungs-boards.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+  };
+  $("import").onclick=()=>$("boardFile").click();
+  $("boardFile").onchange=async()=>{
+    const file=$("boardFile").files[0];if(!file)return;
+    try{
+      if(file.size>5000000)throw Error();
+      const list=JSON.parse(await file.text()).boards;
+      if(!Array.isArray(list)||list.length>500||list.some(b=>typeof b.name!=="string"||!b.name.trim()||
+          !Array.isArray(b.ids)||b.ids.some(k=>typeof k!=="string"||k.length>200)))throw Error();
+      for(const b of list){
+        const target=boards[create(b.name)];target.ids=[...new Set([...target.ids,...b.ids])];
+      }
+      save();updateBoards();query();msg("Boards merged on this device");
+    }catch{msg("Choose an exported Inklungs board file")}
+    $("boardFile").value="";
+  };
+  function toggle(i,id){
+    const list=boards[i].ids,at=list.indexOf(id);
+    if(at<0)list.unshift(id);else list.splice(at,1);
+    save();
+    for(const b of app.querySelectorAll(".star"))if(b.dataset.key===id)star(b,id);
+    $("pin").textContent=boards[0].ids.includes(id)?"Unpin":"Pin";
+    if(mode==="Saved"&&!$("viewer").open){updateBoards();query(offset)}
+  }
+  function star(b,id){
+    const on=boards[0].ids.includes(id);
+    b.textContent=on?"★":"☆";b.dataset.key=id;
+    b.classList.toggle("pinned",on);b.setAttribute("aria-label",on?"Unpin":"Pin");b.setAttribute("aria-pressed",on);
+  }
+  function options(id,values){
+    $(id).length=1;
+    values.forEach(v=>$(id).add(new Option(v,v)));
+  }
+  function setStats(s){
+    if(stats)return;
+    stats=s;
+    options("model",Object.keys(s.models));options("month",Object.keys(s.months));
+    for(const [label,n] of [["Images",s.total],["Created",s.sources.created],["Likes",s.sources.likes],["Indexed",s.indexed]]){
+      const d=el("div",label);d.append(el("b",fmt(n||0)));$("numbers").append(d);
+    }
+    for(const [label,counts] of [["Models",s.models],["By month",s.months]]){
+      const chart=el("div","","chart");chart.append(el("b",label));
+      for(const [name,n] of Object.entries(counts)){
+        const d=el("div"),meter=el("meter");meter.max=Math.max(...Object.values(counts));meter.value=n;
+        d.append(button(name+" · "+fmt(n),()=>{reset();$(label==="Models"?"model":"month").value=name;section("Gallery")}),meter);
+        chart.append(d);
+      }
+      $("numbers").append(chart);
+    }
+    codes();
+  }
+  function codes(){
+    $("codes").replaceChildren();
+    for(const [code,n] of stats.codes){
+      if(!code.includes($("findCode").value.trim()))continue;
+      const b=button("",()=>useCode(code));
+      b.append(el("small","--sref"),el("b",code),el("span",n+" images"));$("codes").append(b);
+    }
+    if(!$("codes").childElementCount)$("codes").textContent="No matching code";
+  }
+  function useCode(code){
+    if($("viewer").open)$("viewer").close();
+    reset();$("code").value=code;section("Gallery");$("options").hidden=false;
+  }
+  $("findCode").oninput=codes;
+  function reset(){for(const id of [...fields,"search"])$(id).value=""}
+  function section(name,start=0){
+    clearTimeout(queryTimer);mode=name;tab();
+    for(const id of ["stats","styles"])$(id).hidden=name.toLowerCase()!==id;
+    $("library").hidden=["Stats","Styles"].includes(name);
+    $("boards").hidden=name!=="Saved";
+    $("shuffle").hidden=name!=="Discover";
+    $("similarBar").hidden=name!=="Similar";
+    $("tools").hidden=name==="Similar";
+    if(name==="Similar")$("options").hidden=true;
+    $("title").textContent=name;
+    $("caption").textContent=name==="Saved"?"ON THIS DEVICE":name==="Gallery"?"NEWEST FIRST":"INKLUNGS / "+fmt(stats.total)+" IMAGES";
+    if(name==="Saved")updateBoards();
+    if(!$("library").hidden)query(start);
+    else{request="";observer.disconnect();visible.clear()}
+    app.scrollIntoView();
+  }
+  nav.forEach(b=>b.onclick=()=>{reset();section(b.textContent)});
+  $("filters").onclick=()=>$("options").hidden=!$("options").hidden;
+  $("reset").onclick=()=>{reset();query()};
+  $("shuffle").onclick=()=>{shuffle=nonce();query()};
+  $("refresh").onclick=()=>location.reload();
+  $("columns").onchange=render;
+  for(const id of [...fields,"size"])$(id).onchange=()=>query();
+  $("search").oninput=()=>{clearTimeout(queryTimer);queryTimer=setTimeout(()=>query(),300)};
+  function query(start=0){
+    clearSheet();
+    clearTimeout(queryTimer);
+    observer.disconnect();visible.clear();waiting="";
+    request=nonce();
+    const q={seq:request,mode,offset:start,shuffle,size:Number($("size").value),text:$("search").value.trim(),focus};
+    if(mode==="Saved")q.ids=boards[board].ids;
+    for(const k of fields)q[k]=$(k).value;
+    $("filters").textContent=fields.some(k=>q[k])?"Filters •":"Filters";
+    $("count").textContent="Finding images…";
+    send(q);
+  }
+  $("top").onclick=()=>app.scrollIntoView();
+  for(const [id,dir] of [["prev",-1],["next",1]])$(id).onclick=()=>{
+    query(offset+Number($("size").value)*dir);app.scrollIntoView();
+  };
+  function preview(img){
+    const k=img.dataset.key;
+    if(!saved.compact || previews.has(k)){
+      img.src=saved.compact?previews.get(k):img.dataset.url;
+      observer.unobserve(img);visible.delete(img);
+    }
+  }
+  const observer=new IntersectionObserver(entries=>{
+    for(const {target,isIntersecting} of entries){
+      if(!isIntersecting||!target.isConnected)visible.delete(target);
+      else{visible.add(target);preview(target)}
+    }
+    pump();
+  },{rootMargin:"180px"});
+  function pump(){
+    if(waiting||request)return;
+    if(sheet&&sheet.every(r=>previews.get(r.id)?.startsWith("data:"))){
+      const batch=sheet;sheet=null;
+      drawSheet(batch).catch(()=>{clearSheet();msg("Could not prepare the sheet. Please retry.")});
+    }
+    if(!sheet&&!saved.compact)return;
+    const ids=sheet?sheet.filter(r=>!previews.get(r.id)?.startsWith("data:")).slice(0,6).map(r=>r.id):
+      [...visible].filter(i=>i.isConnected&&!i.hasAttribute("src")).slice(0,6).map(i=>i.dataset.key);
+    if(!ids.length)return;
+    waiting=nonce();send({seq:waiting,preview:ids});
+  }
+  function clearSheet(){
+    sheet=null;
+    $("download").hidden=true;
+    $("download").removeAttribute("href");
+    $("sheet").disabled=false;
+    $("sheet").textContent="Prepare offline sheet";
+  }
+  $("sheetRange").onchange=clearSheet;
+  $("sheet").onclick=()=>{
+    if(request||!rows.length)return;
+    const index=Number($("sheetRange").value);
+    clearSheet();
+    sheet=rows.slice(index,index+12);
+    $("sheet").disabled=true;
+    $("sheet").textContent="Preparing…";
+    pump();
+  };
+  async function drawSheet(batch){
+    const range=$("sheetRange").value,items=rows;
+    const canvas=document.createElement("canvas");
+    const columns=Math.min(3,batch.length);
+    canvas.width=columns*420+20;canvas.height=90+Math.ceil(batch.length/columns)*560;
+    const ctx=canvas.getContext("2d");
+    ctx.fillStyle="#111214";ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle="#fffefa";ctx.font="bold 28px system-ui";
+    ctx.fillText("Inklungs  /  "+boards[board].name,20,49,canvas.width-40);
+    await Promise.all(batch.map(async(r,i)=>{
+      const image=new Image();image.src=previews.get(r.id);await image.decode();
+      const scale=Math.min(400/image.width,540/image.height);
+      const w=image.width*scale,h=image.height*scale;
+      ctx.drawImage(image,20+i%columns*420+(400-w)/2,70+Math.floor(i/columns)*560+(540-h)/2,w,h);
+    }));
+    if(items!==rows||request||range!==$("sheetRange").value)return;
+    $("download").href=canvas.toDataURL("image/jpeg",.92);
+    $("download").hidden=false;
+    $("sheet").textContent="Ready";
+  }
+  function render(){
+    observer.disconnect();visible.clear();
+    const grid=$("grid");grid.replaceChildren();
+    cols=Number($("columns").value)||Number(getComputedStyle(app).getPropertyValue("--cols"))||4;
+    grid.style.setProperty("--cols",cols);
+    const stacks=Array.from({length:cols},()=>el("div","","stack"));
+    grid.append(...stacks);
+    if(!rows.length){grid.replaceChildren(el("p",mode==="Saved"?"No matching saves. Tap the star on an image to pin it.":"No matches. Try resetting filters."));return}
+    rows.forEach((r,i)=>{
+      const card=el("article"),tile=button("",()=>view(i),"tile"),image=el("img"),pin=button("",()=>toggle(0,r.id),"star");
+      image.alt=r.prompt||"Open image";image.dataset.key=r.id;image.dataset.url=r.url;
+      image.onerror=()=>{image.alt="Preview unavailable"};
+      tile.setAttribute("aria-label","Open image "+(i+1));tile.append(image);star(pin,r.id);
+      card.append(tile,pin,el("small",[r.source,r.model].filter(Boolean).join(" / ")));
+      stacks[i%cols].append(card);
+      observer.observe(image);
+    });
+  }
+  const resize=new ResizeObserver(()=>{
+    if(cols&&!$("columns").value&&Number(getComputedStyle(app).getPropertyValue("--cols"))!==cols)render();
+  });
+  resize.observe(app);
+
+  function saveLabel(){
+    const b=boards[Number($("saveTo").value)];
+    $("add").textContent=b?.ids.includes(rows[active].id)?"Remove":"Add";
+  }
+  function view(i){
+    active=i;
+    const r=rows[i];
+    if(!$("viewer").open)$("viewer").showModal();
+    $("viewer").scrollTop=0;
+    $("large").src=r.url;$("original").href=r.url;
+    $("label").textContent=[r.source,r.date].filter(Boolean).join(" / ");
+    $("identifier").textContent=r.id;
+    $("pin").textContent=boards[0].ids.includes(r.id)?"Unpin":"Pin";
+    $("similar").disabled=!r.similar;
+    $("previous").disabled=i===0;$("following").disabled=i===rows.length-1;
+    $("prompt").textContent=r.prompt||"No public prompt recorded.";
+    $("copy").disabled=!r.prompt;$("copy").textContent="Copy prompt";
+    $("dna").replaceChildren();
+    for(const text of [r.model,r.ratio,r.seed!=null?"Seed "+r.seed:""])if(text)$("dna").append(el("span",text));
+    for(const match of r.prompt.matchAll(/--(chaos|c|s|stylize|sw|cw|weird|w)\s+(\d+)/gi)){
+      $("dna").append(el("span","--"+match[1]+" "+match[2]));
+    }
+    r.codes.forEach(code=>$("dna").append(button("--sref "+code,()=>useCode(code))));
+    updateBoards();saveLabel();
+  }
+  $("saveTo").onchange=saveLabel;
+  $("add").onclick=()=>{
+    let i=$("saveTo").value;
+    if(i==="new"){
+      i=create(prompt("Board name"));if(!i)return;
+      updateBoards();$("saveTo").value=i;
+    }
+    toggle(Number(i),rows[active].id);saveLabel();
+  };
+  $("pin").onclick=()=>toggle(0,rows[active].id);
+  $("copy").onclick=async()=>{
+    try{await navigator.clipboard.writeText(rows[active].prompt);$("copy").textContent="Copied"}
+    catch{
+      const range=document.createRange();range.selectNodeContents($("prompt"));
+      const sel=getSelection();sel.removeAllRanges();sel.addRange(range);
+      $("copy").textContent="Select text to copy";
+    }
+  };
+  $("close").onclick=()=>$("viewer").close();
+  $("viewer").onclose=()=>{if(mode==="Saved"&&!request){updateBoards();query(offset)}};
+  $("previous").onclick=()=>view(active-1);
+  $("following").onclick=()=>view(active+1);
+  $("viewer").onkeydown=e=>{
+    if(e.target.tagName==="SELECT")return;
+    if(e.key==="ArrowLeft")$("previous").click();
+    if(e.key==="ArrowRight")$("following").click();
+  };
+  let touch;
+  $("art").ontouchstart=e=>{touch=e.touches.length===1?e.touches[0]:null};
+  $("art").ontouchend=e=>{
+    if(!touch)return;
+    const dx=e.changedTouches[0].clientX-touch.clientX,dy=e.changedTouches[0].clientY-touch.clientY;
+    if(Math.abs(dx)>55&&Math.abs(dx)>2*Math.abs(dy))$(dx>0?"previous":"following").click();
+    touch=null;
+  };
+  $("similar").onclick=()=>{
+    if(mode!=="Similar")backState={mode,offset,values:[...fields,"search"].map(id=>$(id).value)};
+    focus=rows[active].id;$("viewer").close();reset();section("Similar");
+  };
+  $("back").onclick=()=>{
+    [...fields,"search"].forEach((id,i)=>$(id).value=backState.values[i]);
+    section(backState.mode,backState.offset);
+  };
+  app.receive=d=>{
+    if(d.previews){
+      if(d.seq!==waiting)return;
+      waiting="";
+      for(const [id,uri] of Object.entries(d.previews)){
+        if(!uri&&sheet?.some(r=>r.id===id)){
+          clearSheet();msg("A preview is unavailable. Retry the sheet when online.");
+        }
+        const row=rows.find(r=>r.id===id);
+        if(row)previews.set(id,uri||row.url);
+        if(previews.size>150)previews.delete(previews.keys().next().value);
+      }
+      for(const img of visible)preview(img);
+      pump();return;
+    }
+    if(d.seq!==request)return;
+    request="";setStats(d.stats);rows=d.rows;offset=d.offset;total=d.total;
+    $("sheetRange").replaceChildren();
+    for(let i=0;i<rows.length;i+=12)$("sheetRange").add(new Option("Images "+(offset+i+1)+"–"+(offset+Math.min(rows.length,i+12)),i));
+    $("sheet").disabled=!rows.length;
+    $("caption").textContent=mode==="Saved"?"ON THIS DEVICE":mode==="Gallery"?"NEWEST FIRST":"INKLUNGS / "+fmt(stats.total)+" IMAGES";
+    $("count").textContent=total?fmt(offset+1)+"–"+fmt(offset+rows.length)+" of "+fmt(total):"No images";
+    $("prev").disabled=!offset;
+    $("next").disabled=offset+rows.length>=total;
+    render();
+  };
+  tab();
+  if(data.seq)query();else app.receive(data);
+}
