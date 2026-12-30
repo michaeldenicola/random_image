@@ -209,9 +209,11 @@ export default function(component){
     query(offset+Number($("size").value)*dir);app.scrollIntoView();
   };
   function source(img,r){
-    img.dataset.key=r.id;img.dataset.url=r.url;img.dataset.thumb=r.thumb;
+    // Right after an update the cached catalog can lack "thumb" for up to 15 minutes.
+    const thumb=r.thumb||r.url.replace(".amazonaws.com/",".amazonaws.com/thumbs/v1/")+".webp";
+    img.dataset.key=r.id;img.dataset.url=r.url;img.dataset.thumb=thumb;
     img.onerror=()=>{
-      if(img.getAttribute("src")===r.thumb){
+      if(img.getAttribute("src")===thumb){
         // No stored preview yet. Ask the server to make one.
         missing.add(r.id);img.removeAttribute("src");
         if(img.isConnected)observer.observe(img);
