@@ -6,6 +6,7 @@ import runpy
 
 import streamlit as st
 
+from partner import Partner, RULES, profiles
 from style_collection import Collection, MANIFEST, RECOVERED, SETTINGS, merge_recovered, read_manifest, thumbnail
 
 ROOT=Path(__file__).parent
@@ -42,6 +43,11 @@ def catalog():
         return Collection(base,ranks,settings)
 
 
+@st.cache_resource(ttl=900,max_entries=1,show_spinner=False)
+def partner(_library,loaded):
+    return Partner(_library)
+
+
 @st.cache_resource
 def workers():
     return ThreadPoolExecutor(max_workers=4)
@@ -62,7 +68,15 @@ def respond(library,query):
         ids=[k for k in query["preview"][:6] if isinstance(k,str) and k in library.images]
         previews=workers().map(build_preview,[library.images[k]["url"] for k in ids])
         return dict(seq=seq,previews=dict(zip(ids,previews)))
+    if query.get("mode")=="Partner":
+        ideas=partner(library,id(library)).suggest(query)
+        shown=[*ideas["matches"],*(k for group in ("styles","profiles","recipes") for card in ideas[group] for k in card["ids"])]
+        return dict(seq=seq,stats=library.stats,ideas=ideas,total=len(ideas["matches"]),offset=0,
+                    rows=[dict(library.row(k),profiles=profiles(library.images[k])) for k in dict.fromkeys(shown)])
     result=library.page(query)
+    for row in result["rows"]:
+        if "flags" in row:
+            row["profiles"]=profiles(row)
     return dict(seq=seq,stats=library.stats,**result)
 
 
@@ -81,8 +95,9 @@ if not library.stats["recovered"]:
 component=st.components.v2.component("inklings_gallery",
     html=(ROOT/"gallery.html").read_text(encoding="utf8"),
     css=(ROOT/"gallery.css").read_text(encoding="utf8"),
-    js=(ROOT/"gallery.js").read_text(encoding="utf8"))
+    js=(ROOT/"partner.js").read_text(encoding="utf8")+(ROOT/"gallery.js").read_text(encoding="utf8"))
 q=(st.session_state.get("ink_gallery") or {}).get("request") or {"shuffle":st.session_state.first_shuffle}
 payload=respond(library,q)
+payload["rules"]=RULES
 payload["first"]=st.session_state.first_shuffle
 component(key="ink_gallery",data=payload,on_request_change=lambda: None)

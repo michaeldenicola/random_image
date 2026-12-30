@@ -1,0 +1,36 @@
+{
+ "checked": "2026-12-30",
+ "about": "What each model accepts. When Midjourney or Niji change their settings, edit this file. Sources: docs.midjourney.com Version, Parameter List, Style Reference, Personalization, Moodboards, Inspiration Images and Legacy Features pages; nijijourney.com/blog/niji-7 and niji-8.",
+ "models": [
+  {"id":"Niji 8","flag":"--niji 8","allow":["ar","chaos","stylize","weird","raw","sref","sw","sv","profile","no","tile","seed","iw","hd","edit"],"iw":2},
+  {"id":"v9","name":"Midjourney V9","flag":"--v 9","allow":["ar","chaos","stylize","weird","raw","sref","sw","sv","profile","no","tile","seed","iw","hd","draft","thinking","edit","exp"],"iw":3},
+  {"id":"v8.2","name":"Midjourney V8.2","flag":"--v 8.2","allow":["ar","chaos","stylize","weird","raw","sref","sw","sv","profile","no","tile","seed","iw","hd","edit","exp"],"iw":3},
+  {"id":"Niji 7","flag":"--niji 7","allow":["ar","chaos","stylize","weird","raw","sref","sw","sv","profile","no","tile","seed","iw"]},
+  {"id":"v7","name":"Midjourney V7","flag":"--v 7","allow":["ar","chaos","stylize","weird","raw","sref","sw","sv","profile","no","tile","seed","iw","draft","oref","ow","quality","exp"]},
+  {"id":"Niji 6","flag":"--niji 6","allow":["ar","chaos","stylize","weird","raw","sref","sw","sv","profile","no","tile","seed","iw","cref","cw","quality","stop"],"raw":"--style raw","multi":true}
+ ],
+ "limits": {"stylize":[0,1000],"chaos":[0,100],"weird":[0,3000],"sw":[0,1000],"cw":[0,100],"exp":[0,100]},
+ "retired": {
+  "cref":"Character reference (--cref) ended with Niji 6. On Niji 8 and Midjourney V8 or later, use Edit with your character image instead.",
+  "cw":"",
+  "oref":"Omni reference (--oref) is Midjourney V7 only. On Niji 8 and Midjourney V8 or later, use Edit instead.",
+  "ow":"",
+  "quality":"--quality isn't used by this model, so it was left out.",
+  "stop":"--stop only works on version 6 and earlier.",
+  "style":"--style {value} is an older setting this model doesn't have, so it was left out.",
+  "draft":"Midjourney's version chart doesn't list Draft for this model.",
+  "hd":"This model has no --hd setting.",
+  "thinking":"--thinking is for Midjourney V9."
+ },
+ "recipes": [
+  {"name":"Action manga","text":"Black and white Manga Panel, perspective, dynamic pose, motion lines, dramatic foreshortening, expressive face, fine details","sref":["3334207109"],"sw":30,"profile":["xp1wzqg"],"note":"You rated it 4/4 for action scenes."},
+  {"name":"Inoue sketch","text":"In the style of Takehiko Inoue, manga panel, halftone, screentone, sketchbook aesthetic, graphite pencil and ink","profile":["xp1wzqg"],"find":"Takehiko Inoue sketchbook","note":"Good for dramatic close-ups."},
+  {"name":"ArtGerm glam","text":"Black and white Manga Panel, perspective, dynamic pose, clean shapes, flattering lighting, In the style of ArtGerm and J Scott Campbell","sref":["3334207109"],"sw":35,"stylize":1000,"profile":["xp1wzqg"],"find":"ArtGerm Campbell manga panel","note":"High stylize for the most detail."},
+  {"name":"Movie frame","text":"Movie frame from Akira directed by Ghibli, wideshot, cinematic composition, atmospheric lighting, manga inspired","profile":["xp1wzqg"],"find":"Movie frame Akira Ghibli","note":"You rated it 5/4."},
+  {"name":"Painterly cover","text":"Painterly manga book cover, emotional atmosphere, detailed rendering, high contrast","sref":["2180084546"],"sw":30,"profile":["xp1wzqg"],"note":"Your best style code for covers."},
+  {"name":"WLOP fantasy","text":"In the style of WLOP and SakiMiCham, charming girl, glamorous anime artstyle, cinematic, dramatic lights","sref":["2180084546"],"sw":30,"profile":["xp1wzqg"],"find":"WLOP cinematic","note":"For fantasy characters."},
+  {"name":"Single line","text":"Manga inspired, black and white, crisp single-line weight sketch, clean graphic style","sref":["3599646714"],"sw":35,"profile":["xp1wzqg"],"note":"Clean and minimal."},
+  {"name":"Likeness line","text":"Black and white manga panel, crisp line","sref":["2033610796"],"sw":30,"profile":["xp1wzqg"],"note":"Holds a likeness well."},
+  {"name":"Horror","text":"In the style of Junji Ito, Gege Akutami, Kazuma Kaneko, manga cover, eerie mood, high-contrast black and white, unsettling detail","profile":["xp1wzqg"],"find":"Junji Ito","note":"Worth experimenting with."}
+ ]
+}

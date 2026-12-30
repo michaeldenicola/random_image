@@ -154,8 +154,8 @@ export default function(component){
   function reset(){for(const id of [...fields,"search"])$(id).value=""}
   function section(name,start=0){
     clearTimeout(queryTimer);mode=name;tab();
-    for(const id of ["stats","styles"])$(id).hidden=name.toLowerCase()!==id;
-    $("library").hidden=["Stats","Styles"].includes(name);
+    for(const id of ["stats","styles","partner"])$(id).hidden=name.toLowerCase()!==id;
+    $("library").hidden=["Stats","Styles","Partner"].includes(name);
     $("boards").hidden=name!=="Saved";
     $("shuffle").hidden=name!=="Discover";
     $("similarBar").hidden=name!=="Similar";
@@ -165,7 +165,7 @@ export default function(component){
     $("title").textContent=name;
     $("caption").textContent=name==="Saved"?"ON THIS DEVICE":name==="Gallery"?"NEWEST FIRST":"INKLUNGS / "+fmt(stats.total)+" IMAGES";
     if(name==="Saved")updateBoards();
-    if(name==="Styles"||!$("library").hidden)query(start);
+    if(name!=="Stats")query(start);
     else{request="";observer.disconnect();visible.clear()}
     app.scrollIntoView();
   }
@@ -197,6 +197,7 @@ export default function(component){
       send({...q,text:$("findCode").value.trim(),styleType:$("styleType").value,styleSource:$("styleSource").value,sort:$("styleSort").value});
       return;
     }
+    if(mode==="Partner"){send({...q,...maker.question()});return}
     if(mode==="Saved")q.ids=boards[board].ids;
     for(const k of fields)q[k]=$(k).value;
     $("filters").textContent=fields.some(k=>q[k])?"Filters •":"Filters";
@@ -282,7 +283,7 @@ export default function(component){
     $("sheet").textContent="Ready";
   }
   function render(){
-    if(mode==="Styles"||mode==="Stats")return;
+    if(["Styles","Stats","Partner"].includes(mode))return;
     observer.disconnect();visible.clear();
     const grid=$("grid");grid.replaceChildren();
     cols=Number($("columns").value)||Number(getComputedStyle(app).getPropertyValue("--cols"))||4;
@@ -325,7 +326,7 @@ export default function(component){
     $("similar").disabled=!r.similar;
     $("previous").disabled=i===0;$("following").disabled=i===rows.length-1;
     $("prompt").textContent=r.prompt||"No public prompt recorded.";
-    $("copy").disabled=!r.prompt;$("copy").textContent="Copy prompt";
+    $("copy").disabled=$("build").disabled=!r.prompt;$("copy").textContent="Copy prompt";
     $("dna").replaceChildren();
     if(r.dimensions)$("dna").append(el("span",r.dimensions.join(" × ")));
     for(const text of [r.model,r.ratio,r.seed!=null?"Seed "+r.seed:""])if(text)$("dna").append(el("span",text));
@@ -414,6 +415,7 @@ export default function(component){
     }
     if(d.seq!==request)return;
     request="";setStats(d.stats);rows=d.rows;offset=d.offset;total=d.total;
+    if(d.ideas){maker.show(d.ideas);return}
     if(d.cards){codes(d.cards);return}
     $("recovered").hidden=mode==="Similar"||!stats.recovered;
     $("recovered").classList.toggle("accent",$("source").value==="recovered");
@@ -427,6 +429,11 @@ export default function(component){
     $("next").disabled=offset+rows.length>=total;
     render();
   };
+  const maker=partner({$,el,button,fmt,msg,saved,save,rules:data.rules,view,useCode,
+    ask:()=>{if(mode==="Partner")query()},
+    picture:(img,id)=>{source(img,rows.find(r=>r.id===id));observer.observe(img)}});
+  maker.find(id=>rows.find(r=>r.id===id));
+  $("build").onclick=()=>{const r=rows[active];$("viewer").close();maker.load(r);section("Partner")};
   tab();
   if(data.seq)query();else app.receive(data);
 }
