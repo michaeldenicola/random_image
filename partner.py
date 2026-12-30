@@ -133,7 +133,11 @@ class Partner:
             if len(card["codes"]) <= 8 and tuple(card["ids"]) not in shown:
                 shown.add(tuple(card["ids"]))
                 cards.append(card)
-        return cards[:limit]
+        # Lead with codes already used on this model, and keep a third for close matches from others.
+        here = [c for c in cards if c["here"]]
+        others = [c for c in cards if not c["here"]]
+        lead = here[:max(limit - limit // 3, limit - len(others))]
+        return lead + others[:limit - len(lead)]
 
     def card(self, code, ids, codes_of, near, target):
         images = self.library.images

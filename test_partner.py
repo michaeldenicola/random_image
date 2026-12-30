@@ -26,8 +26,8 @@ class PartnerTest(unittest.TestCase):
     def test_closest_first(self):
         found=self.ask(text="Red dragons")
         self.assertEqual(set(found["matches"][:2]),{"job_0","job_1"})
-        self.assertEqual([c["codes"] for c in found["styles"]],[["22"],["11"],["33","44"],["55"]])
-        self.assertEqual((found["styles"][0]["here"],found["styles"][1]["here"]),(1,0))
+        self.assertEqual([c["codes"] for c in found["styles"]],[["22"],["33","44"],["55"],["11"]])
+        self.assertEqual((found["styles"][0]["here"],found["styles"][-1]["here"]),(1,0))
         self.assertEqual(found["profiles"][0]["codes"],["abc1234"])
         self.assertIn("soft light",found["phrases"])
 
