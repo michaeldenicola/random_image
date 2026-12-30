@@ -33,8 +33,13 @@ def profiles(row):
     return list(dict.fromkeys(c.split("::")[0] for c in found if re.fullmatch(r"(?!profile\b)(?:[a-z0-9]{7}|[mp]\d{4,24})(?:::-?[\d.]+)?", c)))
 
 
+def tidy(model):
+    """The catalog holds both "v9" and "v9.0" for one model."""
+    return re.sub(r"\.0$", "", re.sub(r"^V(?=\d)", "v", model))
+
+
 def family(model):
-    return re.sub(r"\.0$", "", model.casefold())
+    return tidy(model).casefold()
 
 
 class Partner:
@@ -137,7 +142,7 @@ class Partner:
         return dict(codes=[code], count=len(ids),
                     here=sum(family(images[i]["model"]) == target for i in ids),
                     mine=sum(images[i]["source"] != "likes" for i in ids),
-                    models=[m for m, _ in Counter(images[i]["model"] for i in ids if images[i]["model"]).most_common(2)],
+                    models=[m for m, _ in Counter(tidy(images[i]["model"]) for i in ids if images[i]["model"]).most_common(2)],
                     ids=list(dict.fromkeys([g[0] for g in closest] + [i for g in closest for i in g] + ids))[:3])
 
     def usual(self, target, near):

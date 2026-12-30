@@ -49,6 +49,12 @@ class PartnerTest(unittest.TestCase):
         self.assertTrue(self.ask()["profilesKnown"])
         self.assertFalse(self.ask(target="v9")["profilesKnown"])
 
+    def test_two_names_for_one_model(self):
+        rows=[image(n,f"owl {n} --sref 7 --p abc1234",m) for n,m in enumerate(["v9","v9.0","V9"])]
+        found=Partner(Collection(rows)).suggest(dict(text="owl",target="v9"))
+        for card in (found["styles"][0],found["profiles"][0]):
+            self.assertEqual((card["here"],card["models"]),(3,["v9"]))
+
     def test_rules(self):
         for model in RULES["models"]:
             self.assertTrue(model["flag"].startswith("--"))
