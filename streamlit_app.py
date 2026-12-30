@@ -72,7 +72,8 @@ def respond(library,query):
         ideas=partner(library,id(library)).suggest(query)
         shown=[*ideas["matches"],*(k for group in ("styles","profiles","recipes") for card in ideas[group] for k in card["ids"])]
         return dict(seq=seq,stats=library.stats,ideas=ideas,total=len(ideas["matches"]),offset=0,
-                    rows=[dict(library.row(k),profiles=profiles(library.images[k])) for k in dict.fromkeys(shown)])
+                    rows=[dict(library.images[k],similar=bool(library.neighbors.get(k)),
+                               profiles=profiles(library.images[k])) for k in dict.fromkeys(shown)])
     result=library.page(query)
     for row in result["rows"]:
         if "flags" in row:

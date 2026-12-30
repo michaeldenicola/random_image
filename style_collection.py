@@ -192,10 +192,9 @@ class Collection:
             ids.sort(key=lambda k:self.images[k]["date"],reverse=True)
         size=max(1,min(int(q.get("size",24)),100))
         offset=min(max(0,int(q.get("offset",0))),max(0,(len(ids)-1)//size*size))
-        return dict(total=len(ids),offset=offset,rows=[self.row(k) for k in ids[offset:offset+size]])
-
-    def row(self,k):
-        return dict(self.images[k],similar=bool(self.neighbors.get(k)),thumb=stored_thumb(self.images[k]["url"]))
+        return dict(total=len(ids),offset=offset,rows=[dict(self.images[k],similar=bool(self.neighbors.get(k)),
+                              thumb=stored_thumb(self.images[k]["url"]))
+                         for k in ids[offset:offset+size]])
 
 
 def download(url):
