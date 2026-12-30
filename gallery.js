@@ -277,7 +277,7 @@ export default function(component){
     grid.style.setProperty("--cols",cols);
     const stacks=Array.from({length:cols},()=>el("div","","stack"));
     grid.append(...stacks);
-    if(!rows.length){grid.replaceChildren(el("p",mode==="Saved"?"No matching saves. Tap the star on an image to pin it.":"No matches. Try resetting filters."));return}
+    if(!rows.length){grid.replaceChildren(el("p",mode==="Saved"?"No matching saves. Tap the star on an image to pin it.":"No matches. Try fewer words or reset the filters."));return}
     rows.forEach((r,i)=>{
       const card=el("article"),tile=button("",()=>view(i),"tile"),image=el("img"),pin=button("",()=>toggle(0,r.id),"star");
       image.alt=r.prompt||"Open image";image.dataset.key=r.id;image.dataset.url=r.url;

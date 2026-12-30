@@ -24,6 +24,21 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(self.data.page({"code":"72","end":"2025-01-12"})["total"],12)
         self.assertEqual(self.data.page({"mode":"Saved","ids":["job_5","job_5","job_3","unknown"]})["total"],2)
 
+    def test_search_words(self):
+        prompts=["A girl holding a red sword","Sword girl, inspired by a dragon","Red dragon --sref 42","\u8d64\u3044\u7adc"]
+        lib=Collection([dict(image(n),prompt=p) for n,p in enumerate(prompts)])
+        def found(text):
+            return {r["id"][-1] for r in lib.page({"text":text})["rows"]}
+        self.assertEqual(found("girl sword"),{"0","1"})
+        self.assertEqual(found("Dragon, RED"),{"2"})
+        self.assertEqual(found("drag"),{"1","2"})
+        self.assertEqual(found('"sword girl"'),{"1"})
+        self.assertEqual(found("\u201csword girl\u201d"),{"1"})
+        self.assertEqual(found("red dragon --sref 42"),{"2"})
+        self.assertEqual(found("\u7adc"),{"3"})
+        self.assertEqual(found("girl unicorn"),set())
+        self.assertEqual(found('"'),{"0","1","2","3"})
+
     def test_shuffle(self):
         pages=[self.data.page(dict(shuffle="same",offset=i))["rows"] for i in (0,24)]
         self.assertEqual(len({r["id"] for p in pages for r in p}),26)
