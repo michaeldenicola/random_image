@@ -42,6 +42,7 @@ class PartnerTest(unittest.TestCase):
         self.assertEqual(subject(text),"a cat")
         self.assertEqual(profiles(dict(flags={},prompt=text)),["bows3wl"])
         self.assertEqual(profiles(dict(flags={},prompt="x --profile bows3wl profile bows3wl")),["bows3wl"])
+        self.assertEqual(profiles(dict(flags={},prompt="x --p riqodos m7123456")),["riqodos","m7123456"])
         self.assertEqual(profiles(dict(flags={"profile":["ab12cd3::2"]},prompt="x")),["ab12cd3"])
 
     def test_unrecorded_profiles(self):

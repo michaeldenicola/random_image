@@ -30,7 +30,7 @@ def profiles(row):
     if not found:
         match = PROFILE.search(row["prompt"])
         found = match[1].split(" --")[0].split() if match else []
-    return list(dict.fromkeys(c.split("::")[0] for c in found if re.fullmatch(r"(?=[a-z]*\d)[a-z0-9]{6,24}(?:::[\d.]+)?", c)))
+    return list(dict.fromkeys(c.split("::")[0] for c in found if re.fullmatch(r"(?!profile\b)(?:[a-z0-9]{7}|[mp]\d{4,24})(?:::-?[\d.]+)?", c)))
 
 
 def family(model):
