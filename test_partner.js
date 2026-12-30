@@ -20,4 +20,13 @@ assert.match(update("x --ar 6:1 --hd","v9").notes[0],/4:1/);
 assert.match(update("x --p m7123 --sref 11 --sw 20","v9").notes[0],/Moodboards/);
 assert.equal(update("x --tile","Niji 8").prompt,"x --niji 8 --tile");
 assert.match(update("x --draft","Niji 8").notes[0],/Draft/);
+const {tidyPrompt}=new Function(fs.readFileSync(path.join(__dirname,"partner.js"),"utf8")+";return {tidyPrompt}")();
+assert.equal(tidyPrompt("a cat\n--ar 3:4\n ar 3:4\n--style raw\n style raw\n--p xp1wzqg\n p xp1wzqg"),"a cat --ar 3:4 --style raw --p xp1wzqg");
+assert.equal(tidyPrompt("line one\n line two --ar 2:3"),"line one\n line two --ar 2:3");
+for(const text of ["schoolgirl, provocative","a 15 year old, lingerie"]){r=update(text,"Niji 8");assert.equal(r.prompt,"");assert.match(r.notes[0],/under 18/)}
+for(const text of ["seductive adult woman, 35 years old","a child flying a kite"])assert.notEqual(update(text,"Niji 8").prompt,"");
+for(const x of rules.recipes)assert.notEqual(update(x.text,"Niji 8").prompt,"",x.name);
+const goneRules={...rules,dead:["abc"]},g=readPrompt("x --sref https://s.mj.run/abc 11");
+r=writePrompt(g.text,g.flags,model("v9"),goneRules);
+assert.equal(r.prompt,"x --v 9 --sref 11");assert.match(r.notes[0],/image is gone/);
 console.log("prompt writer ok");

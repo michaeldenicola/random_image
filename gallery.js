@@ -327,15 +327,28 @@ export default function(component){
     $("pin").textContent=boards[0].ids.includes(r.id)?"Unpin":"Pin";
     $("similar").disabled=!r.similar;
     $("previous").disabled=i===0;$("following").disabled=i===rows.length-1;
-    $("prompt").textContent=r.prompt||"No public prompt recorded.";
-    $("copy").disabled=$("build").disabled=!r.prompt;$("copy").textContent="Copy prompt";
+    $("prompt").textContent=tidyPrompt(r.prompt||"")||"No public prompt recorded.";
+    $("copy").disabled=$("build").disabled=!r.prompt||offLimits(r.prompt,data.rules);$("copy").disabled=!r.prompt;$("copy").textContent="Copy prompt";
+    const flags=r.flags||{};
     $("dna").replaceChildren();
     if(r.dimensions)$("dna").append(el("span",r.dimensions.join(" × ")));
-    for(const text of [r.model,r.ratio,r.seed!=null?"Seed "+r.seed:""])if(text)$("dna").append(el("span",text));
-    const flags=r.flags||{};
-    for(const [name,values] of Object.entries(flags)){
-      if(!["ar","seed","niji","v","sref"].includes(name))$("dna").append(el("span","--"+name+" "+values.join(" ")));
+    for(const text of [r.model,flags.ar?"":r.ratio,r.seed!=null?"Seed "+r.seed:""])if(text)$("dna").append(el("span",text));
+    // Tap a setting to add it to the prompt in Partner.
+    const chip=(name,value,label)=>{
+      const b=button("",()=>{maker.put(name,value);mark();msg("Added to your prompt in Partner")},"add");
+      const mark=()=>{b.textContent=(maker.has(name,value)?"✓ ":"+ ")+label};
+      b.title="Add to your prompt in Partner";mark();return b;
+    };
+    const usable=["profile","stylize","chaos","weird","raw","sw","sv","iw","tile"];
+    const shown={...flags};
+    if(!shown.profile&&r.profiles?.length)shown.profile=r.profiles;
+    for(const [name,values] of Object.entries(shown)){
+      if(["ar","seed","niji","v","sref"].includes(name))continue;
+      if(name==="profile")for(const code of values)$("dna").append(chip(name,code,"--profile "+code));
+      else if(usable.includes(name))$("dna").append(chip(name,values[values.length-1],("--"+name+" "+values[values.length-1]).trim()));
+      else $("dna").append(el("span","--"+name+" "+values.join(" ")));
     }
+    if(flags.ar)$("dna").append(chip("ar",flags.ar[0],"--ar "+flags.ar[0]));
     if(!Object.keys(flags).length)for(const match of r.prompt.matchAll(/--(chaos|c|s|stylize|sw|cw|weird|w)\s+(\d+)/gi)){
       $("dna").append(el("span","--"+match[1]+" "+match[2]));
     }
@@ -349,8 +362,9 @@ export default function(component){
     for(const ref of refs){
       const code=ref.split("::")[0];
       const group=el("div","","refGroup");
-      group.append(button("--sref "+ref,()=>useCode(code)));
-      if(/^https:\/\/s\.mj\.run\/[\w-]+$/.test(code)){
+      const gone=goneRef(ref,data.rules);
+      group.append(gone?el("span","--sref "+ref+" · image no longer available","gone"):chip("sref",ref,"--sref "+ref),button("See images",()=>useCode(code)));
+      if(!gone&&/^https:\/\/s\.mj\.run\/[\w-]+$/.test(code)){
         const link=el("a","Open ref ↗");link.href=code;link.target="_blank";link.rel="noreferrer";group.append(link);
       }
       $("refs").append(group);
@@ -368,7 +382,7 @@ export default function(component){
   };
   $("pin").onclick=()=>toggle(0,rows[active].id);
   $("copy").onclick=async()=>{
-    try{await navigator.clipboard.writeText(rows[active].prompt);$("copy").textContent="Copied"}
+    try{await navigator.clipboard.writeText(tidyPrompt(rows[active].prompt));$("copy").textContent="Copied"}
     catch{
       const range=document.createRange();range.selectNodeContents($("prompt"));
       const sel=getSelection();sel.removeAllRanges();sel.addRange(range);

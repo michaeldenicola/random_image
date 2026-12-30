@@ -8,6 +8,10 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 RULES = json.loads(Path(__file__).with_name("prompt_rules.json").read_text(encoding="utf8"))
+# Short links whose style image is gone. Written by hand after a check, so it can go out of date.
+DEAD = json.loads(Path(__file__).with_name("dead_links.json").read_text(encoding="utf8"))
+RULES["dead"] = DEAD["links"]
+LINK = "https://s.mj.run/"
 STOP = set("a an and are as at by for from her his in into is it its of on or she that the their to very was with".split())
 FLAG = re.compile(r"(?:^|\s)--[a-z]", re.I)
 PROFILE = re.compile(r"(?:^|\s)--(?:profile|personalize|p)[ \t]+([^\n]+)", re.I)
@@ -17,6 +21,23 @@ SETTINGS = ("ar", "stylize", "chaos", "weird", "raw")
 def subject(prompt):
     """The description without its settings, including the labels old page scrapes repeat."""
     return " ".join(FLAG.split(prompt, maxsplit=1)[0].split())
+
+
+def one_of(terms):
+    plain = [t for t in terms if t.isascii()]
+    other = [t for t in terms if not t.isascii()]
+    return re.compile("|".join([r"\b(?:" + "|".join(map(re.escape, plain)) + r")\b"] + [re.escape(t) for t in other]))
+
+
+MINOR = one_of(RULES["minors"]["characters"] + RULES["minors"]["young"])
+AGE = re.compile(r"\b(?:[1-9]|1[0-7])[ -]?(?:years?[ -]old|y/?o)\b")
+SUGGESTIVE = one_of(RULES["minors"]["suggestive"])
+
+
+def off_limits(text):
+    """A minor, or a character who is one, described in sexual terms. Never suggest these."""
+    text = text.casefold()
+    return bool((MINOR.search(text) or AGE.search(text)) and SUGGESTIVE.search(text))
 
 
 def words(text):
@@ -46,9 +67,12 @@ class Partner:
     def __init__(self, library):
         self.library = library
         groups = {}
+        self.hidden = set()
         for ident, row in library.images.items():
             text = subject(row["prompt"])
-            if text:
+            if off_limits(text):
+                self.hidden.add(ident)
+            elif text:
                 groups.setdefault(text.casefold(), []).append(ident)
         self.groups = list(groups.values())
         self.index = defaultdict(lambda: array("I"))
@@ -94,11 +118,14 @@ class Partner:
         return total
 
     def recipe_images(self, recipe):
+        chosen = [i for i in recipe.get("ids", []) if i in self.library.images]
+        if chosen:
+            return chosen[:3]
         ids = self.library.styles.get((recipe.get("sref") or [""])[0], [])
         if recipe.get("find"):
             best = self.score(recipe["find"]).most_common(3)
             ids = [self.groups[n][0] for n, _ in best] or ids
-        return ids[:3]
+        return [i for i in ids if i not in self.hidden][:3]
 
     def rank(self, scores, codes_of, everywhere, target, limit):
         """Codes used on the closest prompts first, then the most used ones on this model."""
@@ -130,7 +157,7 @@ class Partner:
         # Nobody wants dozens of codes pasted into one prompt.
         cards, shown = [], set()
         for card in out.values():
-            if len(card["codes"]) <= 8 and tuple(card["ids"]) not in shown:
+            if card["ids"] and len(card["codes"]) <= 8 and tuple(card["ids"]) not in shown:
                 shown.add(tuple(card["ids"]))
                 cards.append(card)
         # Lead with codes already used on this model, and keep a third for close matches from others.
@@ -147,7 +174,8 @@ class Partner:
                     here=sum(family(images[i]["model"]) == target for i in ids),
                     mine=sum(images[i]["source"] != "likes" for i in ids),
                     models=[m for m, _ in Counter(tidy(images[i]["model"]) for i in ids if images[i]["model"]).most_common(2)],
-                    ids=list(dict.fromkeys([g[0] for g in closest] + [i for g in closest for i in g] + ids))[:3])
+                    ids=list(dict.fromkeys([g[0] for g in closest] + [i for g in closest for i in g] +
+                                           [i for i in ids if i not in self.hidden]))[:3])
 
     def usual(self, target, near):
         """Most common settings on this model, preferring the closest prompts and then your own work."""
@@ -183,7 +211,9 @@ class Partner:
         near = [i for n in close for i in self.groups[n]]
         matches = [next((i for i in self.groups[n] if images[i]["source"] == "created"), self.groups[n][0])
                    for n in close[:12]]
-        styles = self.rank(scores, lambda i: images[i]["codes"], self.library.styles, target, 8)
+        dead = {LINK + code for code in DEAD["links"]}
+        styles = self.rank(scores, lambda i: [c for c in images[i]["codes"] if c not in dead],
+                           {c: ids for c, ids in self.library.styles.items() if c not in dead}, target, 8)
         personal = self.rank(scores, lambda i: self.codes[i], self.profiles, target, 6)
         # The catalog may not record profile codes for newer models. Don't read that as "never used".
         known = any(c["here"] for c in personal) or any(

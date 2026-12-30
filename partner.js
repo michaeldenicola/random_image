@@ -16,8 +16,26 @@ function readPrompt(text){
   return {text:(found.length?text.slice(0,found[0].index):text).replace(/\s+/g," ").trim(),flags};
 }
 
+// Old records repeat each setting without its dashes on the next line. Show each one once.
+function tidyPrompt(text){
+  return text.replace(/(--[a-z]+[^\n]*)\n ([^\n]*)/gi,(all,flag,label)=>flag.slice(2).trim()===label.trim()?flag:all)
+    .replace(/\s*\n(?=--[a-z])/gi," ").trim();
+}
+
+// A minor, or a character who is one, described in sexual terms. The partner doesn't build these.
+function offLimits(text,rules){
+  const has=list=>list.some(t=>/^[\x00-\x7f]+$/.test(t)?new RegExp("\\b"+t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\b").test(text):text.includes(t));
+  text=text.toLowerCase();
+  const m=rules.minors;
+  return (has(m.characters)||has(m.young)||/\b(?:[1-9]|1[0-7])[ -]?(?:years?[ -]old|y\/?o)\b/.test(text))&&has(m.suggestive);
+}
+
+// True for a style link whose image is gone.
+const goneRef=(ref,rules)=>/^https:\/\/s\.mj\.run\//.test(ref)&&(rules.dead||[]).includes(ref.split("::")[0].slice(17));
+
 // Write a prompt for one model and explain anything left out or changed.
 function writePrompt(idea,flags,model,rules){
+  if(offLimits(idea,rules))return {prompt:"",notes:["This describes someone under 18, or a character who is, in a sexual way, so the partner won't build it. Change the character or the wording."]};
   const notes=[],out=[],allow=new Set(model.allow);
   let text=idea.replace(/\s+/g," ").trim();
   if(!model.multi&&/::/.test(text)){
@@ -28,6 +46,11 @@ function writePrompt(idea,flags,model,rules){
   out.push(model.flag);
   const f={...flags};
   if(f.style==="raw"){f.raw=true;delete f.style}
+  const gone=(f.sref||[]).filter(c=>goneRef(c,rules));
+  if(gone.length){
+    f.sref=f.sref.filter(c=>!gone.includes(c));
+    notes.push("The image is gone behind "+gone.map(c=>c.replace("https://s.mj.run/","")).join(", ")+", so that style was left out. Use the original picture if you still have it.");
+  }
   if(f.sref&&!f.sref.length)delete f.sref;
   for(const key of ["ar","chaos","stylize","weird","raw","sref","sw","sv","profile","iw","hd","draft","tile","seed","cref","cw","oref","ow","quality","stop","exp","thinking","edit","no","style"]){
     let value=f[key];
@@ -104,13 +127,15 @@ function partner({$,el,button,fmt,msg,saved,save,rules,view,useCode,ask,picture}
       chip.setAttribute("aria-label","Remove "+name.toLowerCase()+code);$("chosen").append(chip);
     }
     const {prompt,notes}=writePrompt($("idea").value,flags,m,rules);
-    for(const [key,name] of [["sref","Style"],["profile","Profile"]])for(const code of flags[key]||[]){
-      const card=seen[key][code.split("::")[0]];
-      if(!card||(key==="profile"&&!ideas.profilesKnown)||card.target!==m.id||card.here||!/^[a-z0-9]+(::|$)/i.test(code))continue;
-      notes.push(name+" "+code+" hasn't been used on "+label(m)+" in your library, but it has on "+card.models.join(" and ")+
-        ". It may look different"+(key==="sref"&&!flags.sv?". If it does, try style version 4.":"."));
+    // Profile codes from older models work on newer ones (Michael tested Niji 6 codes on 7 and 8), so only styles get this note.
+    for(const code of prompt&&flags.sref||[]){
+      const card=seen.sref[code.split("::")[0]];
+      if(!card||card.target!==m.id||card.here||!/^[a-z0-9]+(::|$)/i.test(code))continue;
+      notes.push("Style "+code+" hasn't been used on "+label(m)+" in your library, but it has on "+card.models.join(" and ")+
+        ". It may look different"+(!flags.sv?". If it does, try style version 4.":"."));
     }
     // Keep "--name" on one line. The copied text is unchanged.
+    $("copyPrompt").disabled=$("keep").disabled=!prompt;
     $("output").replaceChildren(...prompt.split(/(--[a-z]+)/).map(t=>el("span",t,t.startsWith("--")?"flag":"")));
     $("notes").replaceChildren(...notes.map(n=>el("li",n)));
     $("copyPrompt").textContent="Copy prompt";
@@ -119,6 +144,18 @@ function partner({$,el,button,fmt,msg,saved,save,rules,view,useCode,ask,picture}
       b.textContent=on?"Added ✓":"Add";b.classList.toggle("accent",on);
     }
   }
+  const past=[];
+  const keepLast=()=>{
+    const now={text:$("idea").value,flags:JSON.stringify(flags)};
+    const last=past[past.length-1];
+    if((now.text.trim()||now.flags!=="{}")&&!(last&&last.text===now.text&&last.flags===now.flags))past.push(now);
+    if(past.length>30)past.shift();
+    $("undo").hidden=!past.length;
+  };
+  $("undo").onclick=()=>{
+    const last=past.pop();if(!last)return;
+    $("idea").value=last.text;flags=JSON.parse(last.flags);$("undo").hidden=!past.length;draw();ask();
+  };
   const later=()=>{clearTimeout(timer);timer=setTimeout(ask,500)};
   function take(text){
     const read=readPrompt(text);
@@ -130,8 +167,8 @@ function partner({$,el,button,fmt,msg,saved,save,rules,view,useCode,ask,picture}
   $("idea").onpaste=()=>setTimeout(()=>$("idea").onchange());
   $("target").onchange=()=>{saved.target=Number($("target").value);save();draw();later()};
   let surprise="";
-  $("surprise").onclick=()=>{surprise=Math.random().toString(36).slice(2);ask()};
-  $("clear").onclick=()=>{$("idea").value="";flags={};draw();ask()};
+  $("surprise").onclick=()=>{keepLast();surprise=Math.random().toString(36).slice(2);ask()};
+  $("clear").onclick=()=>{keepLast();$("idea").value="";flags={};draw();ask()};
   function add(key,code){
     code=code.trim().replace(/^--(sref|profile|p)\s+/i,"");
     if(!code)return;
@@ -160,6 +197,7 @@ function partner({$,el,button,fmt,msg,saved,save,rules,view,useCode,ask,picture}
       const remove=button("×",()=>{saved.recipes=saved.recipes.filter(p=>p!==prompt);save();kept()});
       remove.setAttribute("aria-label","Delete saved prompt");
       line.append(button(prompt,()=>{
+        keepLast();
         const read=readPrompt(prompt),was=read.flags.niji?"niji "+read.flags.niji:"v"+read.flags.v;
         const i=rules.models.findIndex(m=>family(m.id)===was);
         if(i>=0)$("target").value=i;
@@ -194,7 +232,7 @@ function partner({$,el,button,fmt,msg,saved,save,rules,view,useCode,ask,picture}
       if(kind==="sref")look.setAttribute("aria-label","See images with style "+card.codes[0]);
       look.append(strip(card.ids));
       line.append(el("b",card.codes.length>1?card.codes.length+" used together":key.replace("https://s.mj.run/","Image ")),b);
-      const facts=[fmt(card.count)+(card.count===1?" image":" images"),card.here?fmt(card.here)+" on "+here:kind==="profile"&&!ideas.profilesKnown?card.models.join(", "):"not used on "+here+" yet",card.mine?"":"from Likes only"];
+      const facts=[fmt(card.count)+(card.count===1?" image":" images"),card.here?fmt(card.here)+" on "+here:kind==="profile"?"from "+card.models.join(" and "):"not used on "+here+" yet",card.mine?"":"from Likes only"];
       box.append(look,line,el("small",facts.filter(Boolean).join(" · ")));grid.append(box);
     }
   }
@@ -227,12 +265,15 @@ function partner({$,el,button,fmt,msg,saved,save,rules,view,useCode,ask,picture}
     }
     cards("Style codes",typed?"Ranked by how closely their prompts match yours.":"Your most used on this model.",d.styles,"sref");
     cards("Profile codes",!d.profilesKnown?"From older models. The library has no profile codes recorded for "+label(model())+" yet.":typed?"Ranked the same way.":"Your most used on this model.",d.profiles,"profile");
-    const grid=el("div","","cards");block("Your starter styles","Carried over from PromptSelect, now with real images from your library.").append(grid);
+    const grid=el("div","","cards");block("Your starter styles","Tap one to add its wording and codes to your prompt.").append(grid);
     for(const r of d.recipes){
       const b=button("",()=>{
+        keepLast();
         const typedNow=$("idea").value.trim();
         $("idea").value=typedNow&&!typedNow.includes(r.text)?typedNow+", "+r.text:r.text;
-        for(const k of ["sref","profile","sw","stylize"])if(r[k])flags[k]=Array.isArray(r[k])?[...r[k]]:r[k];
+        // Add to what's already chosen instead of replacing it.
+        for(const k of ["sref","profile"])if(r[k])add(k,r[k].join(" "));
+        for(const k of ["sw","stylize"])if(r[k]&&!flags[k])flags[k]=r[k];
         draw();later();$("maker").scrollIntoView({block:"start"});
       },"card");
       b.append(strip(r.ids),el("b",r.name),el("small",r.note));grid.append(b);
@@ -242,6 +283,7 @@ function partner({$,el,button,fmt,msg,saved,save,rules,view,useCode,ask,picture}
   let rowsById=()=>null;
   function load(row){
     if(!row)return;
+    keepLast();
     const read=readPrompt(row.prompt||"");
     flags={...read.flags};
     for(const [k,v] of Object.entries(row.flags||{}))if(!["seed","v","niji"].includes(k))
@@ -250,7 +292,14 @@ function partner({$,el,button,fmt,msg,saved,save,rules,view,useCode,ask,picture}
     for(const k of ["seed","v","niji"])delete flags[k];
     $("idea").value=read.text;draw();
   }
+  // One setting from an image, added to the prompt being written.
+  function put(key,value){
+    keepLast();
+    if(key==="sref"||key==="profile")add(key,value);
+    else{flags[key]=key==="style"&&value==="raw"?undefined:value===""?true:value;if(key==="style"&&value==="raw")flags.raw=true;draw()}
+  }
   kept();draw();
-  return {show,load,find:fn=>{rowsById=fn},question:()=>({target:model().id,text:$("idea").value.trim(),surprise})};
+  return {show,load,put,has:(key,value)=>["sref","profile"].includes(key)?(flags[key]||[]).some(c=>c.split("::")[0]===value.split("::")[0]):String(flags[key]===true?"":flags[key]??"\0")===value,
+    find:fn=>{rowsById=fn},question:()=>({target:model().id,text:$("idea").value.trim(),surprise})};
 }
 

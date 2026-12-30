@@ -11,7 +11,7 @@ ROOT=Path(__file__).parent
 # The server keeps imported files in memory and misses an update if nobody has the site open.
 # Drop a file that changed since it was loaded, and key the caches by VERSION so they follow it.
 changed=lambda name:(ROOT/name).stat().st_mtime_ns
-VERSION=((changed("partner.py"),changed("prompt_rules.json")),changed("style_collection.py"))
+VERSION=((changed("partner.py"),changed("prompt_rules.json"),changed("dead_links.json")),changed("style_collection.py"))
 for name,stamp in zip(("partner","style_collection"),VERSION):
     if name in sys.modules and getattr(sys.modules[name],"loaded_from",None)!=stamp:
         del sys.modules[name]

@@ -3,7 +3,7 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
-from partner import Partner, RULES, profiles, subject
+from partner import Partner, RULES, off_limits, profiles, subject
 from style_collection import Collection, HOST
 
 
@@ -54,6 +54,14 @@ class PartnerTest(unittest.TestCase):
         found=Partner(Collection(rows)).suggest(dict(text="owl",target="v9"))
         for card in (found["styles"][0],found["profiles"][0]):
             self.assertEqual((card["here"],card["models"]),(3,["v9"]))
+
+    def test_left_out(self):
+        self.assertTrue(off_limits("Teenage girl, provocative"))
+        self.assertFalse(off_limits("Seductive woman, 35 years old"))
+        rows=[image(0,"schoolgirl, provocative, owl --sref 9"),image(1,"owl on a branch --sref 7")]
+        found=Partner(Collection(rows)).suggest(dict(text="owl",target="Niji 6"))
+        self.assertEqual(found["matches"],["job_1"])
+        self.assertEqual([c["codes"] for c in found["styles"]],[["7"]])
 
     def test_rules(self):
         for model in RULES["models"]:

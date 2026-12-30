@@ -139,3 +139,7 @@ button.card>b{display:block;padding:10px 12px 2px}
 @media(max-width:980px){#desk{grid-template-columns:minmax(0,1fr)}#maker{position:static;max-height:none}.near{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:720px){#dials{grid-template-columns:repeat(2,minmax(0,1fr))}.near{grid-template-columns:repeat(3,minmax(0,1fr))}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.card .line{flex-wrap:wrap}}
 .flag{white-space:nowrap}
+#dna .add{min-height:36px;border-color:#fa642566;background:#fa64251c;font-weight:600}
+#refs .refGroup button+button{background:transparent;font-size:12px}
+button.card{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}
+.gone{color:var(--muted);font-size:13px}

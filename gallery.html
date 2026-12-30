@@ -31,7 +31,7 @@
 <section id="partner" hidden><small>BUILT FROM YOUR LIBRARY</small><h1>Prompt Partner</h1>
 <div id="desk"><div id="maker">
 <label for="idea">Describe the picture, or paste an old prompt to update it</label><textarea id="idea" rows="4" placeholder="Samurai girl on a rooftop in neon rain"></textarea>
-<div class="bar"><select id="target" aria-label="Model"></select><button id="surprise">⚄ Surprise me</button><button id="clear">Clear</button></div>
+<div class="bar"><select id="target" aria-label="Model"></select><button id="surprise">⚄ Surprise me</button><button id="clear">Clear</button><button id="undo" hidden>↶ Undo</button></div>
 <div id="chosen" class="bar"></div>
 <div class="bar"><input id="addCode" placeholder="Add a style code, image link or --p code" aria-label="Add a code"><button id="addSref">+ Style</button><button id="addProfile">+ Profile</button></div>
 <div id="dials"></div>
@@ -47,5 +47,5 @@
 <div class="bar"><select id="saveTo" aria-label="Add to board"></select><button id="add">Add</button></div>
 <p id="prompt"></p><small>Prompt DNA</small><div id="dna"></div><div id="refs" class="bar"></div><p id="redaction" hidden>Private references or profile details omitted.</p>
 <details id="catalogPrompt" hidden><summary>Earlier catalog prompt</summary><p></p></details>
-<div class="bar"><button id="copy">Copy prompt</button><button id="build">Use in Partner</button><button id="copyRef">Copy --sref</button><a id="job" target="_blank" rel="noreferrer">Open Niji job ↗</a><a id="original" target="_blank" rel="noreferrer">Full size ↗</a></div><code id="identifier"></code>
+<div class="bar"><button id="copy">Copy prompt</button><button id="build" title="Your current Partner prompt is kept. Press Undo there to get it back.">Start from this prompt</button><button id="copyRef">Copy --sref</button><a id="job" target="_blank" rel="noreferrer">Open Niji job ↗</a><a id="original" target="_blank" rel="noreferrer">Full size ↗</a></div><code id="identifier"></code>
 </aside></div></dialog><div id="toast" role="status" hidden></div></main>
