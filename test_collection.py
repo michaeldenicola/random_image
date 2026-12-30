@@ -1,9 +1,14 @@
 """Offline checks for the public catalog and its visual lookup."""
+import base64
 import hashlib
+import io
 import struct
 import unittest
 from pathlib import Path
-from style_collection import Collection, HOST, public_image, references, merge_recovered
+from unittest.mock import patch
+from PIL import Image
+import style_collection
+from style_collection import Collection, HOST, public_image, references, merge_recovered, stored_thumb
 
 
 def image(n):
@@ -111,3 +116,33 @@ class StyleCardsTest(unittest.TestCase):
         job="ff348104-defc-4959-b307-87106b00ea9b"
         row=dict(rows[0],output=job,recovered=True,kind="Single")
         self.assertTrue(Collection([row]).images["job_0"]["jobUrl"].endswith(job+"?index=0"))
+
+
+class PreviewTest(unittest.TestCase):
+    def test_address(self):
+        url=f"https://{HOST}/created/2026-01/2026-01-13 (1).png"
+        self.assertEqual(stored_thumb(url),f"https://{HOST}/thumbs/v1/created/2026-01/2026-01-13 (1).png.webp")
+        lib=Collection([image(1)])
+        self.assertEqual(lib.page({})["rows"][0]["thumb"],stored_thumb(image(1)["url"]))
+        self.assertEqual(lib.page({"mode":"Styles"})["rows"][0]["thumb"],stored_thumb(image(1)["url"]))
+
+    def test_stored_first(self):
+        def picture(fmt,size):
+            out=io.BytesIO();Image.new("RGB",size,"red").save(out,fmt);return out
+        def fetch(files):
+            asked=[]
+            def get(url):
+                asked.append(url)
+                if url not in files:
+                    raise ValueError("Image unavailable")
+                return io.BytesIO(files[url].getvalue())
+            style_collection.thumbnail.cache_clear()
+            with patch.object(style_collection,"download",get):
+                data=style_collection.thumbnail(url)
+            return base64.b64decode(data.split(",")[1]),asked
+        url=image(1)["url"]
+        small=picture("WEBP",(20,30))
+        self.assertEqual(fetch({url:picture("PNG",(900,900)),stored_thumb(url):small}),(small.getvalue(),[stored_thumb(url)]))
+        data,asked=fetch({url:picture("PNG",(900,900))})
+        self.assertEqual(asked,[stored_thumb(url),url])
+        self.assertEqual(Image.open(io.BytesIO(data)).size,(400,400))

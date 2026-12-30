@@ -39,6 +39,11 @@ def public_image(url):
             and ".." not in u.path and "%" not in u.path)
 
 
+def stored_thumb(url):
+    """Address of the ready-made preview that niji_tools/thumbs.py uploads for this image."""
+    return url.replace(f"https://{HOST}/",f"https://{HOST}/thumbs/v1/",1)+".webp"
+
+
 def references(prompt):
     return list(dict.fromkeys(code for group in re.findall(r"(?:^|\s)--sref\s+(.+?)(?=\s+--|$)",prompt,re.I|re.S)
                               for token in group.split() if (code:=token.split("::")[0]).isdigit()))
@@ -162,7 +167,7 @@ class Collection:
             cards.sort(key=lambda pair:len(pair[1]),reverse=q.get("sort")!="least")
             offset=max(0,min(int(q.get("offset",0)),max(0,(len(cards)-1)//12*12)))
             page=cards[offset:offset+12]
-            rows={k:dict(id=k,url=self.images[k]["url"]) for _,ids in page for k in ids[:3]}
+            rows={k:dict(id=k,url=self.images[k]["url"],thumb=stored_thumb(self.images[k]["url"])) for _,ids in page for k in ids[:3]}
             return dict(total=len(cards),offset=offset,rows=list(rows.values()),
                         cards=[dict(code=c,count=len(ids),ids=ids[:3],
                             models=list(dict.fromkeys(self.images[i]["model"] for i in ids if self.images[i]["model"]))[:3])
@@ -187,14 +192,12 @@ class Collection:
             ids.sort(key=lambda k:self.images[k]["date"],reverse=True)
         size=max(1,min(int(q.get("size",24)),100))
         offset=min(max(0,int(q.get("offset",0))),max(0,(len(ids)-1)//size*size))
-        return dict(total=len(ids),offset=offset,rows=[dict(self.images[k],similar=bool(self.neighbors.get(k)))
+        return dict(total=len(ids),offset=offset,rows=[dict(self.images[k],similar=bool(self.neighbors.get(k)),
+                              thumb=stored_thumb(self.images[k]["url"]))
                          for k in ids[offset:offset+size]])
 
 
-@lru_cache(maxsize=1400)
-def thumbnail(url):
-    if not public_image(url):
-        raise ValueError("Unsupported source")
+def download(url):
     with requests.get(url,stream=True,timeout=(4,10),allow_redirects=False) as r:
         if r.status_code!=200:
             raise ValueError("Image unavailable")
@@ -203,6 +206,21 @@ def thumbnail(url):
             if data.tell()+len(chunk)>12*1024*1024:
                 raise ValueError("Oversize file")
             data.write(chunk)
+    return data
+
+
+@lru_cache(maxsize=1400)
+def thumbnail(url):
+    """Preview as a data URI, for offline sheets and images without a stored preview."""
+    if not public_image(url):
+        raise ValueError("Unsupported source")
+    try:
+        ready=download(stored_thumb(url)).getvalue()
+    except (ValueError,requests.RequestException):
+        ready=b""
+    if ready[:4]==b"RIFF":
+        return "data:image/webp;base64,"+base64.b64encode(ready).decode()
+    data=download(url)
     with Image.open(data) as im:
         if im.width*im.height>50000000:
             raise ValueError("Oversize image")

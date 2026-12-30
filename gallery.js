@@ -18,7 +18,7 @@ export default function(component){
   const boards=saved.boards;
   let mode="Discover",board=0,shuffle=data.first,offset=0,total=0,rows=[],stats,focus="",active=0;
   let request="",waiting="",queryTimer,backState,toastTimer,cols=0,sheet=null;
-  const previews=new Map(),visible=new Set();
+  const previews=new Map(),visible=new Set(),missing=new Set();
   const msg=text=>{
     clearTimeout(toastTimer);
     $("toast").textContent=text;$("toast").hidden=false;
@@ -130,7 +130,8 @@ export default function(component){
       const strip=el("div","","strip");
       for(const id of ids){
         const image=el("img");
-        image.dataset.key=id;image.dataset.url=rows.find(r=>r.id===id).url;
+        const r=rows.find(r=>r.id===id);
+        source(image,r);
         image.alt="";strip.append(image);observer.observe(image);
       }
       const line=el("div","","line");
@@ -206,10 +207,21 @@ export default function(component){
   for(const [id,dir] of [["prev",-1],["next",1]])$(id).onclick=()=>{
     query(offset+Number($("size").value)*dir);app.scrollIntoView();
   };
+  function source(img,r){
+    img.dataset.key=r.id;img.dataset.url=r.url;img.dataset.thumb=r.thumb;
+    img.onerror=()=>{
+      if(img.getAttribute("src")===r.thumb){
+        // No stored preview yet. Ask the server to make one.
+        missing.add(r.id);img.removeAttribute("src");
+        if(img.isConnected)observer.observe(img);
+      }else if(img.hasAttribute("src"))img.alt="Preview unavailable";
+    };
+  }
   function preview(img){
     const k=img.dataset.key;
-    if(!saved.compact || previews.has(k)){
-      img.src=saved.compact?previews.get(k):img.dataset.url;
+    const src=!saved.compact?img.dataset.url:!missing.has(k)?img.dataset.thumb:previews.get(k);
+    if(src){
+      img.src=src;
       observer.unobserve(img);visible.delete(img);
     }
   }
@@ -219,7 +231,7 @@ export default function(component){
       else{visible.add(target);preview(target)}
     }
     pump();
-  },{rootMargin:"180px"});
+  },{rootMargin:"600px"});
   function pump(){
     if(waiting||request)return;
     if(sheet&&sheet.every(r=>previews.get(r.id)?.startsWith("data:"))){
@@ -280,8 +292,7 @@ export default function(component){
     if(!rows.length){grid.replaceChildren(el("p",mode==="Saved"?"No matching saves. Tap the star on an image to pin it.":"No matches. Try fewer words or reset the filters."));return}
     rows.forEach((r,i)=>{
       const card=el("article"),tile=button("",()=>view(i),"tile"),image=el("img"),pin=button("",()=>toggle(0,r.id),"star");
-      image.alt=r.prompt||"Open image";image.dataset.key=r.id;image.dataset.url=r.url;
-      image.onerror=()=>{image.alt="Preview unavailable"};
+      image.alt=r.prompt||"Open image";source(image,r);
       tile.setAttribute("aria-label","Open image "+(i+1));tile.append(image);star(pin,r.id);
       card.append(tile,pin,el("small",[r.recovered?"Recovered":r.source,r.model].filter(Boolean).join(" / ")));
       stacks[i%cols].append(card);
