@@ -3,13 +3,24 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from secrets import token_hex
 import runpy
+import sys
 
 import streamlit as st
 
+ROOT=Path(__file__).parent
+# The server keeps imported files in memory and misses an update if nobody has the site open.
+# Drop a file that changed since it was loaded, and key the caches by VERSION so they follow it.
+VERSION=tuple((ROOT/f"{name}.py").stat().st_mtime_ns for name in ("partner","style_collection"))
+for name,stamp in zip(("partner","style_collection"),VERSION):
+    if name in sys.modules and getattr(sys.modules[name],"loaded_from",None)!=stamp:
+        del sys.modules[name]
+
+import partner as partner_file
+import style_collection as collection_file
 from partner import Partner, RULES, profiles
 from style_collection import Collection, MANIFEST, RECOVERED, SETTINGS, merge_recovered, read_manifest, thumbnail
 
-ROOT=Path(__file__).parent
+partner_file.loaded_from,collection_file.loaded_from=VERSION
 
 if st.query_params.get("classic")=="1":
     runpy.run_path(str(ROOT/"classic.py"),run_name="__main__")
@@ -25,7 +36,7 @@ st.html("""<style>
 
 
 @st.cache_resource(ttl=900,show_spinner=False)
-def catalog():
+def catalog(version):
     try:
         url=st.secrets.get("MANIFEST_URL",MANIFEST)
     except FileNotFoundError:
@@ -44,7 +55,7 @@ def catalog():
 
 
 @st.cache_resource(ttl=900,max_entries=1,show_spinner=False)
-def partner(_library,loaded):
+def partner(_library,loaded,version):
     return Partner(_library)
 
 
@@ -69,7 +80,7 @@ def respond(library,query):
         previews=workers().map(build_preview,[library.images[k]["url"] for k in ids])
         return dict(seq=seq,previews=dict(zip(ids,previews)))
     if query.get("mode")=="Partner":
-        ideas=partner(library,id(library)).suggest(query)
+        ideas=partner(library,id(library),VERSION).suggest(query)
         shown=[*ideas["matches"],*(k for group in ("styles","profiles","recipes") for card in ideas[group] for k in card["ids"])]
         return dict(seq=seq,stats=library.stats,ideas=ideas,total=len(ideas["matches"]),offset=0,
                     rows=[dict(library.images[k],similar=bool(library.neighbors.get(k)),
@@ -82,7 +93,7 @@ def respond(library,query):
 
 
 try:
-    library=catalog()
+    library=catalog(VERSION)
 except Exception:
     st.error("The public catalog is unavailable. Try reconnecting.")
     if st.button("Retry"):
