@@ -6,7 +6,6 @@ import io
 import json
 import random
 import re
-import struct
 from collections import Counter
 from datetime import date as calendar
 from functools import lru_cache
@@ -16,12 +15,15 @@ from urllib.parse import urlsplit
 import requests
 from PIL import Image, ImageOps
 
+from visual import Visual
+
 HOST = "inklungsbucket.s3.us-east-2.amazonaws.com"
 MANIFEST = f"https://{HOST}/manifest/manifest.json.gz"
 RECOVERED = f"https://{HOST}/manifest/recovered-v1.json.gz"
 
 
 SETTINGS = f"https://{HOST}/manifest/style-settings-v1.json.gz"
+VISUAL = f"https://{HOST}/manifest/visual-v2.bin"
 
 # Created images stamped with the minute they were bulk imported, not the time they were made.
 IMPORTED = ("2025-08-16 00:43","2025-08-16 05:09")
@@ -74,6 +76,15 @@ def read_manifest(url):
     return json.loads(gzip.decompress(r.content) if r.content[:2]==b"\x1f\x8b" else r.content)["images"]
 
 
+def read_visual(url,previous=None):
+    """(ETag, index). The file is large, so it is only downloaded again after it changes."""
+    r=requests.get(url,timeout=(6,60),headers={"If-None-Match":previous[0]} if previous else {})
+    if previous and r.status_code==304:
+        return previous
+    r.raise_for_status()
+    return r.headers.get("ETag",""),Visual(r.content)
+
+
 def merge_recovered(base, extra):
     """An existing public match keeps its stable ID, source, URL and original prompt."""
     result={r["image_id"]:r for r in base}
@@ -97,7 +108,7 @@ def merge_recovered(base, extra):
 
 
 class Collection:
-    def __init__(self, rows, ranks=None, settings=None):
+    def __init__(self, rows, visual=None, settings=None):
         self.images={}
         self.search={}
         self.styles={}
@@ -140,20 +151,16 @@ class Collection:
                 self.months[date[:7]]+=1
         if not self.images:
             raise ValueError("Empty catalog")
-        self.neighbors={}
-        if ranks:
-            count,remainder=divmod(len(ranks),44)
-            if remainder:
-                raise ValueError("Incomplete visual index")
-            mapping={hashlib.sha256(k.encode()).digest()[:12]:k for k in self.images}
-            keys=[mapping.get(ranks[i:i+12]) for i in range(0,count*12,12)]
-            for k,indices in zip(keys,struct.iter_unpack("<16H",ranks[count*12:])):
-                if k:
-                    self.neighbors[k]=[keys[i] for i in indices if i<count and keys[i]]
+        self.visual=visual
+        self.vectors={k:row for k in self.images if (row:=visual.row(k)) is not None} if visual else {}
         self.stats=dict(total=len(self.images),models=dict(self.models.most_common()),
                         sources=dict(self.sources),months=dict(sorted(self.months.items(),reverse=True)),
-                        styleCount=len(self.styles),styled=sum(bool(x["codes"]) for x in self.images.values()),indexed=len(self.neighbors),
+                        styleCount=len(self.styles),styled=sum(bool(x["codes"]) for x in self.images.values()),indexed=len(self.vectors),
                         recovered=sum(self.kinds.values()),kinds=dict(self.kinds.most_common()))
+
+    def closest(self,views,ids,limit):
+        ids=[k for k in ids if k in self.vectors]
+        return [ids[i] for i in self.visual.rank(views,[self.vectors[k] for k in ids])[:limit]] if ids else []
 
     def page(self,q):
         terms=str(q.get("text",""))[:256].casefold().strip()
@@ -180,7 +187,11 @@ class Collection:
                             models=list(dict.fromkeys(self.images[i]["model"] for i in ids if self.images[i]["model"]))[:3])
                             for c,ids in page])
         if mode=="Similar":
-            base=self.neighbors.get(q.get("focus"),[])
+            focus=q.get("focus")
+            base=[k for k in self.vectors if k!=focus] if focus in self.vectors else []
+        elif mode=="Photo":
+            views=self.visual.views(q.get("photo")) if self.visual else None
+            base=self.vectors if views is not None else []
         elif mode=="Saved":
             base=dict.fromkeys(k for k in q.get("ids",[])[:50000] if isinstance(k,str) and k in self.images)
         source,model,code,month,start,end=(q.get(k) for k in ("source","model","code","month","start","end"))
@@ -199,9 +210,13 @@ class Collection:
             random.Random(str(q.get("shuffle",""))[:48]).shuffle(ids)
         elif mode=="Gallery":
             ids.sort(key=lambda k:self.images[k]["date"],reverse=True)
+        elif mode=="Similar" and ids:
+            ids=self.closest(self.visual.vectors[[self.vectors[focus]]],ids,96)
+        elif mode=="Photo" and ids:
+            ids=self.closest(views,ids,240)
         size=max(1,min(int(q.get("size",24)),100))
         offset=min(max(0,int(q.get("offset",0))),max(0,(len(ids)-1)//size*size))
-        return dict(total=len(ids),offset=offset,rows=[dict(self.images[k],similar=bool(self.neighbors.get(k)),
+        return dict(total=len(ids),offset=offset,rows=[dict(self.images[k],similar=k in self.vectors,
                               thumb=stored_thumb(self.images[k]["url"]))
                          for k in ids[offset:offset+size]])
 
@@ -221,7 +236,7 @@ class Collection:
         for date,made in sorted(dates.items(),reverse=True):
             random.Random(str(q.get("shuffle",""))[:48]+date).shuffle(made)
             years.append(dict(date=date,count=len(made),start=len(rows)))
-            rows+=[dict(self.images[k],similar=bool(self.neighbors.get(k)),
+            rows+=[dict(self.images[k],similar=k in self.vectors,
                         thumb=stored_thumb(self.images[k]["url"])) for k in made[:size]]
         return dict(total=sum(y["count"] for y in years),offset=0,rows=rows,years=years,
                     unsure=sum(k in self.unsure for k in found))

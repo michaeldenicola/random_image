@@ -160,3 +160,9 @@ button.card{display:flex;flex-direction:column;justify-content:flex-start;align-
 .heads b{font-size:20px;margin-right:10px}
 .said{color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 @media(max-width:720px){.versions{gap:8px}.heads b{font-size:16px;display:block}}
+#photo{display:flex;gap:18px;align-items:flex-start;margin-bottom:16px}
+#photo>div{flex:1;min-width:0}
+#photo p{margin-top:0}
+#photoCanvas{max-width:46%;max-height:300px;border-radius:14px;border:1px solid var(--line);cursor:crosshair;touch-action:none}
+#photo #photoStatus{margin:12px 0 0}
+#photoStatus:empty{display:none}

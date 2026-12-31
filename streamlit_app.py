@@ -11,15 +11,17 @@ ROOT=Path(__file__).parent
 # The server keeps imported files in memory and misses an update if nobody has the site open.
 # Drop a file that changed since it was loaded, and key the caches by VERSION so they follow it.
 changed=lambda name:(ROOT/name).stat().st_mtime_ns
-VERSION=((changed("partner.py"),changed("prompt_rules.json"),changed("dead_links.json")),changed("style_collection.py"))
+VERSION=((changed("partner.py"),changed("prompt_rules.json"),changed("dead_links.json")),(changed("style_collection.py"),changed("visual.py")))
 for name,stamp in zip(("partner","style_collection"),VERSION):
     if name in sys.modules and getattr(sys.modules[name],"loaded_from",None)!=stamp:
         del sys.modules[name]
+        if name=="style_collection":
+            sys.modules.pop("visual",None)
 
 import partner as partner_file
 import style_collection as collection_file
 from partner import Partner, RULES, profiles
-from style_collection import Collection, MANIFEST, RECOVERED, SETTINGS, merge_recovered, read_manifest, thumbnail
+from style_collection import Collection, MANIFEST, RECOVERED, SETTINGS, VISUAL, Visual, merge_recovered, read_manifest, read_visual, thumbnail
 
 partner_file.loaded_from,collection_file.loaded_from=VERSION
 
@@ -42,6 +44,23 @@ st.html("""<style>
 </style>""")
 
 
+@st.cache_resource(show_spinner=False)
+def last_visual(version):
+    return {}
+
+
+def visual_index(version):
+    local=ROOT/"visual-v2.bin"  # Only on a preview branch, to try an index before it is published.
+    if local.exists():
+        return Visual(local.read_bytes())
+    kept=last_visual(version)
+    try:
+        kept["index"]=read_visual(VISUAL,kept.get("index"))
+    except Exception:
+        pass  # Keep the last good one. Without any, only photo search and Find similar are off.
+    return kept["index"][1] if "index" in kept else None
+
+
 @st.cache_resource(ttl=900,show_spinner=False)
 def catalog(version):
     try:
@@ -49,16 +68,16 @@ def catalog(version):
     except FileNotFoundError:
         url=MANIFEST
     base=read_manifest(url)
-    ranks=(ROOT/"neighbors.bin").read_bytes()
+    visual=visual_index(version)
     try:
         settings=read_manifest(SETTINGS)
     except Exception:
         settings={}
 
     try:
-        return Collection(merge_recovered(base,read_manifest(RECOVERED)),ranks,settings)
+        return Collection(merge_recovered(base,read_manifest(RECOVERED)),visual,settings)
     except Exception:
-        return Collection(base,ranks,settings)
+        return Collection(base,visual,settings)
 
 
 @st.cache_resource(ttl=900,max_entries=1,show_spinner=False)
@@ -95,7 +114,7 @@ def respond(library,query):
         ideas=partner(library,id(library),VERSION).suggest(query)
         shown=[*ideas["matches"],*(k for group in ("styles","profiles","recipes") for card in ideas[group] for k in card["ids"])]
         return dict(seq=seq,stats=library.stats,ideas=ideas,total=len(ideas["matches"]),offset=0,
-                    rows=[dict(library.images[k],similar=bool(library.neighbors.get(k)),
+                    rows=[dict(library.images[k],similar=k in library.vectors,
                                profiles=profiles(library.images[k])) for k in dict.fromkeys(shown)])
     if query.get("mode")=="Compare":
         return dict(seq=seq,stats=library.stats,**comparison(library,id(library),COMPARE).page(query))
@@ -121,9 +140,11 @@ if not library.stats["recovered"]:
 component=st.components.v2.component("inklings_gallery",
     html=(ROOT/"gallery.html").read_text(encoding="utf8"),
     css=(ROOT/"gallery.css").read_text(encoding="utf8"),
-    js=(ROOT/"partner.js").read_text(encoding="utf8")+(ROOT/"compare.js").read_text(encoding="utf8")+(ROOT/"gallery.js").read_text(encoding="utf8"))
+    js=(ROOT/"photo.js").read_text(encoding="utf8")+(ROOT/"partner.js").read_text(encoding="utf8")+(ROOT/"compare.js").read_text(encoding="utf8")+(ROOT/"gallery.js").read_text(encoding="utf8"))
 q=(st.session_state.get("ink_gallery") or {}).get("request") or {"shuffle":st.session_state.first_shuffle}
 payload=respond(library,q)
 payload["rules"]=RULES
+# Browsers keep the image model until one of its files changes.
+payload["vision"]="-".join(str((ROOT/"static/vision"/name).stat().st_size) for name in ("ort.mjs","ort.wasm.gz","model.onnx.gz"))
 payload["first"]=st.session_state.first_shuffle
 component(key="ink_gallery",data=payload,on_request_change=lambda: None)
