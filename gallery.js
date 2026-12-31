@@ -106,7 +106,10 @@ export default function(component){
   function setStats(s){
     if(stats)return;
     stats=s;
-    options("model",Object.keys(s.models));options("month",Object.keys(s.months));
+    options("model",Object.keys(s.models));
+    // Every version at once. After "All models", ahead of the single versions.
+    ["Niji","Midjourney"].forEach((name,i)=>$("model").add(new Option("All "+name,name),i+1));
+    options("month",Object.keys(s.months));
     options("kind",Object.keys(s.kinds));
     for(const [label,n] of [["Images",s.total],["Created",s.sources.created],["Likes",s.sources.likes],["New recoveries",s.sources.recovered]]){
       const d=el("div",label);d.append(el("b",fmt(n||0)));$("numbers").append(d);
@@ -180,6 +183,7 @@ export default function(component){
   function goDay(to){day=to===localDate().slice(5)?"":to;section("Today")}
   for(const [id,step] of [["dayBack",-1],["dayOn",1]])$(id).onclick=()=>goDay(dayDate(step).toISOString().slice(5,10));
   $("dayNow").onclick=()=>goDay("");
+  for(const b of $("similarModel").children)b.onclick=()=>{$("model").value=b.value;query()};
   $("daySource").onchange=()=>{$("source").value=$("daySource").value;query()};
   function yearHead({date,count,start}){
     const ago=Number(localDate().slice(0,4))-Number(date.slice(0,4)),shown=(years.find(y=>y.start>start)?.start??rows.length)-start;
@@ -232,6 +236,7 @@ export default function(component){
       $("title").textContent=dayName();$("dayNow").disabled=!day;$("daySource").value=$("source").value;
     }
     for(const k of fields)q[k]=$(k).value;
+    for(const b of $("similarModel").children)b.setAttribute("aria-pressed",b.value===q.model);
     $("filters").textContent=fields.some(k=>q[k])?"Filters •":"Filters";
     $("count").textContent="Finding images…";
     send(q);
@@ -444,7 +449,8 @@ export default function(component){
   };
   $("similar").onclick=()=>{
     if(mode!=="Similar")backState={mode,offset,values:[...fields,"search"].map(id=>$(id).value)};
-    focus=rows[active].id;$("viewer").close();reset();section("Similar");
+    const keep=mode==="Similar"?$("model").value:"";  // Going from one similar image to the next keeps the choice.
+    focus=rows[active].id;$("viewer").close();reset();$("model").value=keep;section("Similar");
   };
   $("back").onclick=()=>{
     [...fields,"search"].forEach((id,i)=>$(id).value=backState.values[i]);

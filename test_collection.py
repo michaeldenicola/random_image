@@ -125,6 +125,19 @@ class CatalogTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Visual(broken)
 
+    def test_similar_by_model_family(self):
+        models=["Niji 6","Niji 5","v7","V9","","Niji 7"]
+        rows=[dict(image(n),model_version=m) for n,m in enumerate(models)]
+        vectors=np.array([(100,n*10) for n in range(6)],"i1")
+        lib=Collection(rows,Visual(index([r["image_id"] for r in rows],vectors)))
+        def order(model):
+            return [r["id"][-1] for r in lib.page(dict(mode="Similar",focus="job_0",model=model))["rows"]]
+        self.assertEqual(order(""),list("12345"))
+        self.assertEqual(order("Niji"),list("15"))
+        self.assertEqual(order("Midjourney"),list("23"))
+        self.assertEqual(order("v7"),["2"])
+        self.assertEqual(lib.page(dict(mode="Gallery",model="Niji"))["total"],3)
+
     def test_index_beyond_16_bits(self):
         count=70000
         vectors=np.random.default_rng(1).integers(-100,100,(count,16),dtype="i1")
