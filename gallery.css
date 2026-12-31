@@ -22,6 +22,10 @@ small,code{font:600 11px/1.6 ui-monospace,monospace;color:var(--muted);letter-sp
 p{color:var(--muted);margin:10px 0}
 #shuffle{font-size:18px;padding:13px 22px}
 #search{flex:1}
+#daySource{margin-left:auto}
+.year{grid-column:1 / -1;margin-top:14px}
+.year h2{font:600 26px/1.2 Georgia,serif;margin:0}
+.year h2 span{font:500 14px system-ui,sans-serif;color:var(--muted);margin-left:8px}
 #options,#numbers,#codes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}
 #options label{color:var(--muted);font-size:13px}
 #options select,#options input{display:block;width:100%;margin-top:6px;color:var(--ink);font-size:16px}
@@ -65,7 +69,7 @@ aside .bar,#dna{margin:16px 0}
  #ink{--cols:2;padding-inline:12px}
  header{padding:8px 0}.brand{font-size:21px}.brand i{font-size:22px}.brand svg{width:27px}
  nav{justify-content:space-between;gap:0;flex-wrap:nowrap;padding:5px 0}
- nav button{padding:7px 5px;font-size:clamp(11px,3.3vw,14px)}
+ nav{overflow-x:auto}nav button{padding:7px clamp(2px,1.1vw,5px);font-size:clamp(11px,3.2vw,14px);white-space:nowrap;flex:none}
  section{padding-top:18px}
  #shuffle{padding:11px 14px;font-size:16px}
  .bar,.line,#grid,.stack{gap:8px}
