@@ -24,12 +24,19 @@
 <div class="line info"><p id="count" role="status"></p><button id="recovered" hidden>Recovered</button><button id="quality">Compact previews</button></div>
 <div id="grid"></div><div class="bar pager"><button id="prev">← Previous</button><button id="top">↑ Top</button><button id="next">Next →</button></div>
 </section>
-<section id="styles" hidden><small>PROMPT DNA</small><h1>Style Explorer</h1><p id="styleSummary"></p>
+<section id="styles" hidden><small>PROMPT DNA</small><div class="line"><h1>Style Explorer</h1><button id="compareOpen">Compare Niji versions</button></div><p id="styleSummary"></p>
 <div class="bar"><input id="findCode" type="search" placeholder="Search code or URL" aria-label="Search style references">
 <select id="styleType" aria-label="Reference type"><option value="">All references</option><option value="number">Numeric codes</option><option value="url">Image links</option></select>
 <select id="styleSource" aria-label="Image source"><option value="">All sources</option><option value="created">Created</option><option value="likes">Likes</option><option value="recovered">Recovered</option></select>
 <select id="styleSort" aria-label="Sort references"><option value="most">Most used</option><option value="least">Least used</option></select></div>
 <div id="codes"></div><div class="bar"><button id="stylePrev">← Previous</button><span id="styleRange"></span><button id="styleNext">Next →</button></div></section>
+<section id="compare" hidden><div id="compareList"><small>SAME CODE, DIFFERENT MODEL</small><h1>Compare versions</h1>
+<p>Codes you have images for on more than one Niji version. The ones with a matching prompt come first.</p>
+<div class="bar"><button id="compareClose">← All styles</button><input id="compareFind" type="search" placeholder="Search code or URL" aria-label="Search codes to compare">
+<select id="compareType" aria-label="Code type"><option value="">Styles and profiles</option><option value="sref">Style references</option><option value="profile">Profile codes</option></select></div>
+<div id="compareCards" class="cards"></div><div class="bar"><button id="comparePrev">← Previous</button><span id="compareRange"></span><button id="compareNext">Next →</button></div></div>
+<div id="compareOne" hidden><div class="bar"><button id="compareBack">← All comparisons</button><button id="compareAll">See all in Gallery</button></div>
+<small id="compareKind"></small><h1 id="compareCode"></h1><div id="compareBody"></div><div class="bar pager"><button id="compareMore">Show more</button></div></div></section>
 <section id="partner" hidden><small>BUILT FROM YOUR LIBRARY</small><h1>Prompt Partner</h1>
 <div id="desk"><div id="maker">
 <label for="idea">Describe the picture, or paste an old prompt to update it</label><textarea id="idea" rows="4" placeholder="Samurai girl on a rooftop in neon rain"></textarea>
