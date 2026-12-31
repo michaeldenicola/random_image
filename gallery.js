@@ -37,7 +37,7 @@ export default function(component){
   $("quality").onclick=()=>{saved.compact=!saved.compact;theme();save();render()};
   const nonce=()=>Math.random().toString(36).slice(2);
   function send(q){setStateValue("request",q)}
-  const tab=()=>nav.forEach(b=>b.classList.toggle("on",b.textContent===mode));
+  const tab=()=>nav.forEach(b=>b.classList.toggle("on",b.textContent===(mode==="Compare"?"Styles":mode)));
   function updateBoards(){
     $("board").replaceChildren(...boards.map((b,i)=>new Option(b.name+" ("+b.ids.length+")",i)));
     $("board").value=board;
@@ -154,8 +154,8 @@ export default function(component){
   function reset(){for(const id of [...fields,"search"])$(id).value=""}
   function section(name,start=0){
     clearTimeout(queryTimer);mode=name;tab();
-    for(const id of ["stats","styles","partner"])$(id).hidden=name.toLowerCase()!==id;
-    $("library").hidden=["Stats","Styles","Partner"].includes(name);
+    for(const id of ["stats","styles","partner","compare"])$(id).hidden=name.toLowerCase()!==id;
+    $("library").hidden=["Stats","Styles","Partner","Compare"].includes(name);
     $("boards").hidden=name!=="Saved";
     $("shuffle").hidden=name!=="Discover";
     $("similarBar").hidden=name!=="Similar";
@@ -198,6 +198,7 @@ export default function(component){
       return;
     }
     if(mode==="Partner"){send({...q,...maker.question()});return}
+    if(mode==="Compare"){send({...q,...versions.question()});return}
     if(mode==="Saved")q.ids=boards[board].ids;
     for(const k of fields)q[k]=$(k).value;
     $("filters").textContent=fields.some(k=>q[k])?"Filters •":"Filters";
@@ -285,7 +286,7 @@ export default function(component){
     $("sheet").textContent="Ready";
   }
   function render(){
-    if(["Styles","Stats","Partner"].includes(mode))return;
+    if(["Styles","Stats","Partner","Compare"].includes(mode))return;
     observer.disconnect();visible.clear();
     const grid=$("grid");grid.replaceChildren();
     cols=Number($("columns").value)||Number(getComputedStyle(app).getPropertyValue("--cols"))||4;
@@ -432,6 +433,7 @@ export default function(component){
     if(d.seq!==request)return;
     request="";setStats(d.stats);rows=d.rows;offset=d.offset;total=d.total;
     if(d.ideas){maker.show(d.ideas);return}
+    if(d.compare){versions.show(d);return}
     if(d.cards){codes(d.cards);return}
     $("recovered").hidden=mode==="Similar"||!stats.recovered;
     $("recovered").classList.toggle("accent",$("source").value==="recovered");
@@ -449,6 +451,12 @@ export default function(component){
     ask:()=>{if(mode==="Partner")query()},
     picture:(img,id)=>{source(img,rows.find(r=>r.id===id));observer.observe(img)}});
   maker.find(id=>rows.find(r=>r.id===id));
+  const versions=comparer({$,el,button,fmt,view,useCode,
+    ask:start=>{if(mode==="Compare")query(start)},
+    rowAt:id=>{const index=rows.findIndex(r=>r.id===id);return {index,row:rows[index]}},
+    picture:(img,id)=>{source(img,rows.find(r=>r.id===id));observer.observe(img)}});
+  $("compareOpen").onclick=()=>{versions.reset();section("Compare")};
+  $("compareClose").onclick=()=>section("Styles");
   $("build").onclick=()=>{const r=rows[active];$("viewer").close();maker.load(r);section("Partner")};
   tab();
   if(data.seq)query();else app.receive(data);

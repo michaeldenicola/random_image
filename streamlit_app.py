@@ -23,6 +23,12 @@ from style_collection import Collection, MANIFEST, RECOVERED, SETTINGS, merge_re
 
 partner_file.loaded_from,collection_file.loaded_from=VERSION
 
+COMPARE=(VERSION,changed("style_compare.py"))
+if getattr(sys.modules.get("style_compare"),"loaded_from",COMPARE)!=COMPARE:
+    del sys.modules["style_compare"]
+import style_compare
+style_compare.loaded_from=COMPARE
+
 if st.query_params.get("classic")=="1":
     runpy.run_path(str(ROOT/"classic.py"),run_name="__main__")
     st.stop()
@@ -60,6 +66,11 @@ def partner(_library,loaded,version):
     return Partner(_library)
 
 
+@st.cache_resource(ttl=900,max_entries=1,show_spinner=False)
+def comparison(_library,loaded,version):
+    return style_compare.Compare(_library)
+
+
 @st.cache_resource
 def workers():
     return ThreadPoolExecutor(max_workers=4)
@@ -86,6 +97,8 @@ def respond(library,query):
         return dict(seq=seq,stats=library.stats,ideas=ideas,total=len(ideas["matches"]),offset=0,
                     rows=[dict(library.images[k],similar=bool(library.neighbors.get(k)),
                                profiles=profiles(library.images[k])) for k in dict.fromkeys(shown)])
+    if query.get("mode")=="Compare":
+        return dict(seq=seq,stats=library.stats,**comparison(library,id(library),COMPARE).page(query))
     result=library.page(query)
     for row in result["rows"]:
         if "flags" in row:
@@ -108,7 +121,7 @@ if not library.stats["recovered"]:
 component=st.components.v2.component("inklings_gallery",
     html=(ROOT/"gallery.html").read_text(encoding="utf8"),
     css=(ROOT/"gallery.css").read_text(encoding="utf8"),
-    js=(ROOT/"partner.js").read_text(encoding="utf8")+(ROOT/"gallery.js").read_text(encoding="utf8"))
+    js=(ROOT/"partner.js").read_text(encoding="utf8")+(ROOT/"compare.js").read_text(encoding="utf8")+(ROOT/"gallery.js").read_text(encoding="utf8"))
 q=(st.session_state.get("ink_gallery") or {}).get("request") or {"shuffle":st.session_state.first_shuffle}
 payload=respond(library,q)
 payload["rules"]=RULES
