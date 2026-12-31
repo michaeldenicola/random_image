@@ -8,6 +8,7 @@ import random
 import re
 import struct
 from collections import Counter
+from datetime import date as calendar
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -21,6 +22,9 @@ RECOVERED = f"https://{HOST}/manifest/recovered-v1.json.gz"
 
 
 SETTINGS = f"https://{HOST}/manifest/style-settings-v1.json.gz"
+
+# Created images stamped with the minute they were bulk imported, not the time they were made.
+IMPORTED = ("2025-08-16 00:43","2025-08-16 05:09")
 
 
 def job_link(x):
@@ -97,6 +101,7 @@ class Collection:
         self.images={}
         self.search={}
         self.styles={}
+        self.unsure=set()
         self.models=Counter()
         self.months=Counter()
         self.sources=Counter()
@@ -115,6 +120,8 @@ class Collection:
                 model="v"+flags["v"][0]
             refs=flags.get("sref") or references(text)
             codes=list(dict.fromkeys(ref.split("::")[0] for ref in refs))
+            if x["source"]=="created" and (x.get("created_at") or "")[:16].replace("T"," ") in IMPORTED:
+                self.unsure.add(ident)
             self.images[ident]=dict(id=ident,url=x["url"],source=x["source"],date=date,model=model,
                  ratio=flags.get("ar",[x.get("aspect_ratio") or ""])[0],
                  seed=flags.get("seed",[x.get("seed")])[0],prompt=text,codes=codes,
@@ -186,6 +193,8 @@ class Collection:
                 and (not start or x["date"]>=start) and (not end or x["date"] and x["date"]<=end)
                 and (not code or code in x["codes"]) and (not terms or matches(self.search[k])))
         ids=[k for k in base if passes(k)]
+        if mode=="Today":
+            return self.on_this_day(q,ids)
         if mode=="Discover":
             random.Random(str(q.get("shuffle",""))[:48]).shuffle(ids)
         elif mode=="Gallery":
@@ -195,6 +204,27 @@ class Collection:
         return dict(total=len(ids),offset=offset,rows=[dict(self.images[k],similar=bool(self.neighbors.get(k)),
                               thumb=stored_thumb(self.images[k]["url"]))
                          for k in ids[offset:offset+size]])
+
+    def on_this_day(self,q,ids,size=12):
+        """Images made on one calendar day before the visitor's today, newest year first, a few from each."""
+        today,day=str(q.get("today","")),str(q.get("day",""))
+        if not re.fullmatch(r"\d{4}-\d\d-\d\d",today):
+            today=calendar.today().isoformat()
+        if not re.fullmatch(r"\d\d-\d\d",day):
+            day=today[5:]
+        found=[k for k in ids if self.images[k]["date"][5:]==day and self.images[k]["date"]<today]
+        dates={}
+        for k in found:
+            if k not in self.unsure:
+                dates.setdefault(self.images[k]["date"],[]).append(k)
+        years,rows=[],[]
+        for date,made in sorted(dates.items(),reverse=True):
+            random.Random(str(q.get("shuffle",""))[:48]+date).shuffle(made)
+            years.append(dict(date=date,count=len(made),start=len(rows)))
+            rows+=[dict(self.images[k],similar=bool(self.neighbors.get(k)),
+                        thumb=stored_thumb(self.images[k]["url"])) for k in made[:size]]
+        return dict(total=sum(y["count"] for y in years),offset=0,rows=rows,years=years,
+                    unsure=sum(k in self.unsure for k in found))
 
 
 def download(url):

@@ -44,6 +44,25 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(found("girl unicorn"),set())
         self.assertEqual(found('"'),{"0","1","2","3"})
 
+    def test_on_this_day(self):
+        def made(n,date,**more):
+            return dict(image(n),created_at=date,**more)
+        lib=Collection([made(0,"2025-12-31 23:10:00"),made(1,"2023-12-31"),made(2,"2026-12-31 08:00:00"),
+                        made(3,"2025-12-30"),made(4,""),made(5,"2024-02-29"),made(6,"2025-08-16 00:43:32"),
+                        made(7,"2025-08-16T01:20:00"),*(made(n,"2024-12-31") for n in range(8,25))])
+        day=lib.page(dict(mode="Today",today="2026-12-31",day="12-31"))
+        self.assertEqual([(y["date"],y["count"],y["start"]) for y in day["years"]],
+                         [("2025-12-31",1,0),("2024-12-31",17,1),("2023-12-31",1,13)])
+        self.assertEqual((day["total"],len(day["rows"]),day["rows"][13]["id"]),(19,14,"job_1"))
+        # Earlier this year counts once the day has passed, and leap days can be reached.
+        self.assertEqual(lib.page(dict(mode="Today",today="2027-01-01",day="12-31"))["years"][0]["date"],"2026-12-31")
+        self.assertEqual(lib.page(dict(mode="Today",today="2026-12-31",day="02-29"))["total"],1)
+        self.assertEqual(lib.page(dict(mode="Today",today="2026-12-31",day="12-31",source="likes"))["years"],[])
+        # Bulk import times say nothing about when an image was made.
+        august=lib.page(dict(mode="Today",today="2026-12-31",day="08-16"))
+        self.assertEqual((august["total"],august["unsure"]),(1,1))
+        self.assertIn("years",lib.page(dict(mode="Today",today="bad",day=None)))
+
     def test_shuffle(self):
         pages=[self.data.page(dict(shuffle="same",offset=i))["rows"] for i in (0,24)]
         self.assertEqual(len({r["id"] for p in pages for r in p}),26)

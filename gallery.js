@@ -18,6 +18,7 @@ export default function(component){
   const boards=saved.boards;
   let mode="Discover",board=0,shuffle=data.first,offset=0,total=0,rows=[],stats,focus="",active=0;
   let request="",waiting="",queryTimer,backState,toastTimer,cols=0,sheet=null;
+  let day="",years=[];  // Today page: "MM-DD" when browsing another day, and the years on show.
   const previews=new Map(),visible=new Set(),missing=new Set();
   const msg=text=>{
     clearTimeout(toastTimer);
@@ -157,19 +158,36 @@ export default function(component){
     for(const id of ["stats","styles","partner","compare"])$(id).hidden=name.toLowerCase()!==id;
     $("library").hidden=["Stats","Styles","Partner","Compare"].includes(name);
     $("boards").hidden=name!=="Saved";
-    $("shuffle").hidden=name!=="Discover";
+    $("shuffle").hidden=!["Discover","Today"].includes(name);
+    $("dayBar").hidden=name!=="Today";
     $("similarBar").hidden=name!=="Similar";
     $("recovered").hidden=name==="Similar"||!stats.recovered;
-    $("tools").hidden=name==="Similar";
-    if(name==="Similar")$("options").hidden=true;
-    $("title").textContent=name;
+    $("tools").hidden=["Similar","Today"].includes(name);
+    if($("tools").hidden)$("options").hidden=true;
+    $("title").textContent=name==="Today"?dayName():name;
     $("caption").textContent=name==="Saved"?"ON THIS DEVICE":name==="Gallery"?"NEWEST FIRST":"INKLUNGS / "+fmt(stats.total)+" IMAGES";
     if(name==="Saved")updateBoards();
     if(name!=="Stats")query(start);
     else{request="";observer.disconnect();visible.clear()}
     app.scrollIntoView();
   }
-  nav.forEach(b=>b.onclick=()=>{reset();section(b.textContent)});
+  nav.forEach(b=>b.onclick=()=>{reset();day="";section(b.textContent)});
+  const localDate=()=>{const d=new Date();return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,"0")).join("-")};
+  // 2024 is a leap year, so stepping through days includes February 29.
+  const dayDate=(step=0)=>{const [m,d]=(day||localDate().slice(5)).split("-").map(Number);return new Date(Date.UTC(2024,m-1,d+step))};
+  const dayName=()=>dayDate().toLocaleDateString("en-US",{month:"long",day:"numeric",timeZone:"UTC"});
+  function goDay(to){day=to===localDate().slice(5)?"":to;section("Today")}
+  for(const [id,step] of [["dayBack",-1],["dayOn",1]])$(id).onclick=()=>goDay(dayDate(step).toISOString().slice(5,10));
+  $("dayNow").onclick=()=>goDay("");
+  $("daySource").onchange=()=>{$("source").value=$("daySource").value;query()};
+  function yearHead({date,count,start}){
+    const ago=Number(localDate().slice(0,4))-Number(date.slice(0,4)),shown=(years.find(y=>y.start>start)?.start??rows.length)-start;
+    const head=el("div","","line year"),title=el("h2",date.slice(0,4));
+    title.append(el("span",(ago<1?"Earlier this year":ago===1?"1 year ago":ago+" years ago")+" · "+fmt(count)+(count===1?" image":" images")));
+    head.append(title);
+    if(count>shown)head.append(button("See all "+fmt(count),()=>{$("start").value=$("end").value=date;section("Gallery");$("options").hidden=false}));
+    return head;
+  }
   $("filters").onclick=()=>$("options").hidden=!$("options").hidden;
   $("reset").onclick=()=>{reset();query()};
   $("recovered").onclick=()=>{
@@ -200,6 +218,10 @@ export default function(component){
     if(mode==="Partner"){send({...q,...maker.question()});return}
     if(mode==="Compare"){send({...q,...versions.question()});return}
     if(mode==="Saved")q.ids=boards[board].ids;
+    if(mode==="Today"){
+      q.today=localDate();q.day=day||q.today.slice(5);
+      $("title").textContent=dayName();$("dayNow").disabled=!day;$("daySource").value=$("source").value;
+    }
     for(const k of fields)q[k]=$(k).value;
     $("filters").textContent=fields.some(k=>q[k])?"Filters •":"Filters";
     $("count").textContent="Finding images…";
@@ -291,15 +313,18 @@ export default function(component){
     const grid=$("grid");grid.replaceChildren();
     cols=Number($("columns").value)||Number(getComputedStyle(app).getPropertyValue("--cols"))||4;
     grid.style.setProperty("--cols",cols);
-    const stacks=Array.from({length:cols},()=>el("div","","stack"));
-    grid.append(...stacks);
-    if(!rows.length){grid.replaceChildren(el("p",mode==="Saved"?"No matching saves. Tap the star on an image to pin it.":"No matches. Try fewer words or reset the filters."));return}
+    let stacks,first=0;
+    const lanes=()=>grid.append(...stacks=Array.from({length:cols},()=>el("div","","stack")));
+    if(mode!=="Today")lanes();
+    if(!rows.length){grid.replaceChildren(el("p",mode==="Saved"?"No matching saves. Tap the star on an image to pin it.":mode==="Today"?"No images from this day. Try another day or source.":"No matches. Try fewer words or reset the filters."));return}
     rows.forEach((r,i)=>{
+      const year=mode==="Today"&&years.find(y=>y.start===i);
+      if(year){grid.append(yearHead(year));lanes();first=i}
       const card=el("article"),tile=button("",()=>view(i),"tile"),image=el("img"),pin=button("",()=>toggle(0,r.id),"star");
       image.alt=r.prompt||"Open image";source(image,r);
       tile.setAttribute("aria-label","Open image "+(i+1));tile.append(image);star(pin,r.id);
       card.append(tile,pin,el("small",[r.recovered?"Recovered":r.source,r.model].filter(Boolean).join(" / ")));
-      stacks[i%cols].append(card);
+      stacks[(i-first)%cols].append(card);
       observer.observe(image);
     });
   }
@@ -435,7 +460,7 @@ export default function(component){
     if(d.ideas){maker.show(d.ideas);return}
     if(d.compare){versions.show(d);return}
     if(d.cards){codes(d.cards);return}
-    $("recovered").hidden=mode==="Similar"||!stats.recovered;
+    $("recovered").hidden=["Similar","Today"].includes(mode)||!stats.recovered;
     $("recovered").classList.toggle("accent",$("source").value==="recovered");
     $("recovered").setAttribute("aria-pressed",$("source").value==="recovered");
     $("sheetRange").replaceChildren();
@@ -445,6 +470,15 @@ export default function(component){
     $("count").textContent=total?fmt(offset+1)+"–"+fmt(offset+rows.length)+" of "+fmt(total):"No images";
     $("prev").disabled=!offset;
     $("next").disabled=offset+rows.length>=total;
+    $("prev").hidden=$("next").hidden=mode==="Today";
+    if(mode==="Today"){
+      // Right after an update the cached catalog can lack this page for up to 15 minutes.
+      years=d.years||[];if(!d.years)rows=[];
+      $("caption").textContent="ON THIS DAY";
+      $("count").textContent=!d.years?"This page is still being updated. Try again in a few minutes.":
+        (total?fmt(total)+(total===1?" image":" images")+" made on this day":"No images")+
+        (d.unsure?" · "+fmt(d.unsure)+" more left out because only their import date is known":"");
+    }
     render();
   };
   const maker=partner({$,el,button,fmt,msg,saved,save,rules:data.rules,view,useCode,
