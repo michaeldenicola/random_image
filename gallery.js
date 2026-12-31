@@ -160,12 +160,13 @@ export default function(component){
     $("boards").hidden=name!=="Saved";
     $("shuffle").hidden=!["Discover","Today"].includes(name);
     $("dayBar").hidden=name!=="Today";
+    $("photo").hidden=name!=="Photo";$("search").placeholder=name==="Photo"?"Add words, such as cyberpunk":"Search prompts or job IDs";
     $("similarBar").hidden=name!=="Similar";
-    $("recovered").hidden=name==="Similar"||!stats.recovered;
+    $("recovered").hidden=["Similar","Photo"].includes(name)||!stats.recovered;
     $("tools").hidden=["Similar","Today"].includes(name);
     if($("tools").hidden)$("options").hidden=true;
     $("title").textContent=name==="Today"?dayName():name;
-    $("caption").textContent=name==="Saved"?"ON THIS DEVICE":name==="Gallery"?"NEWEST FIRST":"INKLUNGS / "+fmt(stats.total)+" IMAGES";
+    $("caption").textContent=name==="Saved"?"ON THIS DEVICE":name==="Gallery"?"NEWEST FIRST":name==="Photo"?"CLOSEST FIRST":"INKLUNGS / "+fmt(stats.total)+" IMAGES";
     if(name==="Saved")updateBoards();
     if(name!=="Stats")query(start);
     else{request="";observer.disconnect();visible.clear()}
@@ -218,6 +219,13 @@ export default function(component){
     if(mode==="Partner"){send({...q,...maker.question()});return}
     if(mode==="Compare"){send({...q,...versions.question()});return}
     if(mode==="Saved")q.ids=boards[board].ids;
+    if(mode==="Photo"){
+      q.photo=photo.vectors();
+      if(!q.photo){  // Nothing to compare yet, so there is nothing to ask the server.
+        request="";rows=[];offset=total=0;render();
+        $("count").textContent="";$("prev").hidden=$("next").hidden=true;return;
+      }
+    }
     if(mode==="Today"){
       q.today=localDate();q.day=day||q.today.slice(5);
       $("title").textContent=dayName();$("dayNow").disabled=!day;$("daySource").value=$("source").value;
@@ -316,6 +324,7 @@ export default function(component){
     let stacks,first=0;
     const lanes=()=>grid.append(...stacks=Array.from({length:cols},()=>el("div","","stack")));
     if(mode!=="Today")lanes();
+    if(!rows.length&&mode==="Photo"&&!photo.vectors()){grid.replaceChildren();return}
     if(!rows.length){grid.replaceChildren(el("p",mode==="Saved"?"No matching saves. Tap the star on an image to pin it.":mode==="Today"?"No images from this day. Try another day or source.":"No matches. Try fewer words or reset the filters."));return}
     rows.forEach((r,i)=>{
       const year=mode==="Today"&&years.find(y=>y.start===i);
@@ -460,13 +469,13 @@ export default function(component){
     if(d.ideas){maker.show(d.ideas);return}
     if(d.compare){versions.show(d);return}
     if(d.cards){codes(d.cards);return}
-    $("recovered").hidden=["Similar","Today"].includes(mode)||!stats.recovered;
+    $("recovered").hidden=["Similar","Today","Photo"].includes(mode)||!stats.recovered;
     $("recovered").classList.toggle("accent",$("source").value==="recovered");
     $("recovered").setAttribute("aria-pressed",$("source").value==="recovered");
     $("sheetRange").replaceChildren();
     for(let i=0;i<rows.length;i+=12)$("sheetRange").add(new Option("Images "+(offset+i+1)+"–"+(offset+Math.min(rows.length,i+12)),i));
     $("sheet").disabled=!rows.length;
-    $("caption").textContent=mode==="Saved"?"ON THIS DEVICE":mode==="Gallery"?"NEWEST FIRST":"INKLUNGS / "+fmt(stats.total)+" IMAGES";
+    $("caption").textContent=mode==="Saved"?"ON THIS DEVICE":mode==="Gallery"?"NEWEST FIRST":mode==="Photo"?"CLOSEST FIRST":"INKLUNGS / "+fmt(stats.total)+" IMAGES";
     $("count").textContent=total?fmt(offset+1)+"–"+fmt(offset+rows.length)+" of "+fmt(total):"No images";
     $("prev").disabled=!offset;
     $("next").disabled=offset+rows.length>=total;
@@ -481,6 +490,9 @@ export default function(component){
     }
     render();
   };
+  const photo=photoSearch({$,msg,version:data.vision,changed:()=>{if(mode==="Photo")query()}});
+  app.addEventListener("dragover",e=>{if(mode==="Photo")e.preventDefault()});
+  app.addEventListener("drop",e=>{if(mode==="Photo"){e.preventDefault();photo.open(e.dataTransfer.files[0])}});
   const maker=partner({$,el,button,fmt,msg,saved,save,rules:data.rules,view,useCode,
     ask:()=>{if(mode==="Partner")query()},
     picture:(img,id)=>{source(img,rows.find(r=>r.id===id));observer.observe(img)}});

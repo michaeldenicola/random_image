@@ -71,7 +71,7 @@ class Compare:
 
     def row(self, ident):
         row = self.library.images[ident]
-        return dict(row, similar=bool(self.library.neighbors.get(ident)), profiles=self.profiles[ident],
+        return dict(row, similar=ident in self.library.vectors, profiles=self.profiles[ident],
                     thumb=stored_thumb(row["url"]))
 
     def page(self, q):

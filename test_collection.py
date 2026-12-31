@@ -6,14 +6,20 @@ import struct
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import numpy as np
 from PIL import Image
 import style_collection
-from style_collection import Collection, HOST, public_image, references, merge_recovered, stored_thumb
+from style_collection import Collection, Visual, HOST, public_image, references, merge_recovered, stored_thumb
 
 
 def image(n):
     return dict(image_id=f"job_{n}",job_id="job",url=f"https://{HOST}/created/{n}.png",
                 source="created",created_at=f"2025-01-{n+1:02d}",prompt=f"Study {n} --sref 42 72::2")
+
+
+def index(idents,vectors):
+    return (b"INKVIS2\n"+struct.pack("<II",len(idents),vectors.shape[1])+
+            b"".join(hashlib.sha256(k.encode()).digest()[:12] for k in idents)+bytes(8*len(idents))+vectors.tobytes())
 
 
 class CatalogTest(unittest.TestCase):
@@ -76,16 +82,6 @@ class CatalogTest(unittest.TestCase):
                     f"https://{HOST}/created/key?secret=test"]:
             self.assertFalse(public_image(url))
 
-    def test_public_ranks(self):
-        raw=Path(__file__).with_name("neighbors.bin").read_bytes()
-        count,remainder=divmod(len(raw),44)
-        self.assertEqual(remainder,0)
-        self.assertGreater(count,16)
-        for i,ids in enumerate(struct.iter_unpack("<16H",raw[count*12:])):
-            self.assertNotIn(i,ids)
-            self.assertEqual(len(set(ids)),16)
-            self.assertLess(max(ids),count)
-
     def test_recovery(self):
         source=image(1)
         common=dict(job_id="restored-job",prompt="Alternate --sref 501",kind="Single",
@@ -104,12 +100,38 @@ class CatalogTest(unittest.TestCase):
             merge_recovered([source],[new,new])
         self.assertFalse(public_image("https://"+HOST+"/recovered/v1/private.png"))
 
-    def test_missing_neighbors(self):
-        raw=b"".join(hashlib.sha256(f"job_{i}".encode()).digest()[:12] for i in range(17))
-        raw+=b"".join(struct.pack("<16H",*(j for j in range(17) if j!=i)) for i in range(17))
-        data=Collection([image(0),image(3),image(18)],raw)
-        self.assertEqual(data.neighbors["job_0"],["job_3"])
-        self.assertNotIn("job_18",data.neighbors)
+    def test_photo_and_similar(self):
+        rows=[image(n) for n in range(5)]
+        vectors=np.zeros((5,8),"i1")
+        for n,row in enumerate([(100,0),(90,10),(0,100),(50,50),(-100,0)]):
+            vectors[n,:2]=row
+        # Row 4 of the index belongs to an image that is no longer public. job_4 is not indexed yet.
+        raw=index(["job_0","job_1","job_2","job_3","gone"],vectors)
+        lib=Collection(rows,Visual(raw))
+        order=lambda **q:[r["id"] for r in lib.page(q)["rows"]]
+        self.assertEqual(lib.stats["indexed"],4)
+        self.assertEqual(order(mode="Similar",focus="job_0"),["job_1","job_3","job_2"])
+        self.assertEqual(order(mode="Similar",focus="job_4"),[])
+        photo=lambda *views:base64.b64encode(np.array(views,"i1").tobytes()).decode()
+        up,side=[0,50]+[0]*6,[60]+[0]*7
+        self.assertEqual(order(mode="Photo",photo=photo(up)),["job_2","job_3","job_1","job_0"])
+        # The best matching crop counts.
+        self.assertEqual(set(order(mode="Photo",photo=photo(up,side))[:2]),{"job_0","job_2"})
+        self.assertEqual(order(mode="Photo",photo=photo(up),source=rows[3]["source"],text="job_3"),["job_3"])
+        for bad in (None,"","%%%",7,photo(up)[:-4],photo(*[up]*9)):
+            self.assertEqual(order(mode="Photo",photo=bad),[])
+        self.assertEqual(Collection(rows).page(dict(mode="Photo",photo=photo(up)))["rows"],[])
+        for broken in (raw[:-1],b"x"+raw[1:],index(["a","a"],vectors[:2])):
+            with self.assertRaises(ValueError):
+                Visual(broken)
+
+    def test_index_beyond_16_bits(self):
+        count=70000
+        vectors=np.random.default_rng(1).integers(-100,100,(count,16),dtype="i1")
+        lib=Visual(index([str(n) for n in range(count)],vectors))
+        for n in (3,65536,69999):
+            self.assertEqual(lib.rank(vectors[[n]],range(count))[0],n)
+            self.assertEqual(lib.row(str(n)),n)
 
 class StyleCardsTest(unittest.TestCase):
     def test_settings_and_job(self):

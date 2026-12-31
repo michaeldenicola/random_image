@@ -1,0 +1,3 @@
+[server]
+# Lets phones download the image model in static/vision.
+enableStaticServing = true
