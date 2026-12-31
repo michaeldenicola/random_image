@@ -55,6 +55,15 @@ def references(prompt):
                               for token in group.split() if (code:=token.split("::")[0]).isdigit()))
 
 
+def model_filter(name):
+    """One version, or every version of "Niji" or "Midjourney". Images with no recorded version match neither."""
+    if name=="Niji":
+        return lambda model:model.startswith("Niji ")
+    if name=="Midjourney":
+        return lambda model:model[:1] in ("v","V")
+    return lambda model:not name or model==name
+
+
 def text_filter(query):
     """Match every word, in any order, at the start of a word. "Quoted text" matches exactly."""
     tests=[]
@@ -195,11 +204,11 @@ class Collection:
         elif mode=="Saved":
             base=dict.fromkeys(k for k in q.get("ids",[])[:50000] if isinstance(k,str) and k in self.images)
         source,model,code,month,start,end=(q.get(k) for k in ("source","model","code","month","start","end"))
-        matches=text_filter(terms)
+        matches,wanted=text_filter(terms),model_filter(model)
         def passes(k):
             x=self.images[k]
             return ((not source or x["source"]==source or (source=="recovered" and x.get("recovered")))
-                and (not q.get("kind") or x.get("kind")==q["kind"]) and (not model or x["model"]==model)
+                and (not q.get("kind") or x.get("kind")==q["kind"]) and wanted(x["model"])
                 and (not month or x["date"].startswith(month))
                 and (not start or x["date"]>=start) and (not end or x["date"] and x["date"]<=end)
                 and (not code or code in x["codes"]) and (not terms or matches(self.search[k])))
