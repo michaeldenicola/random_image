@@ -31,6 +31,12 @@ if getattr(sys.modules.get("style_compare"),"loaded_from",COMPARE)!=COMPARE:
 import style_compare
 style_compare.loaded_from=COMPARE
 
+FAMILIES=(VERSION,changed("style_families.py"),changed("families.json"))
+if getattr(sys.modules.get("style_families"),"loaded_from",FAMILIES)!=FAMILIES:
+    del sys.modules["style_families"]
+import style_families
+style_families.loaded_from=FAMILIES
+
 if st.query_params.get("classic")=="1":
     runpy.run_path(str(ROOT/"classic.py"),run_name="__main__")
     st.stop()
@@ -90,6 +96,11 @@ def comparison(_library,loaded,version):
     return style_compare.Compare(_library)
 
 
+@st.cache_resource(ttl=900,max_entries=1,show_spinner=False)
+def families(_library,loaded,version):
+    return style_families.Families(_library)
+
+
 @st.cache_resource
 def workers():
     return ThreadPoolExecutor(max_workers=4)
@@ -118,10 +129,14 @@ def respond(library,query):
                                profiles=profiles(library.images[k])) for k in dict.fromkeys(shown)])
     if query.get("mode")=="Compare":
         return dict(seq=seq,stats=library.stats,**comparison(library,id(library),COMPARE).page(query))
+    if query.get("mode")=="Families":
+        return dict(seq=seq,stats=library.stats,**families(library,id(library),FAMILIES).page(query))
     result=library.page(query)
+    member=families(library,id(library),FAMILIES).member
     for row in result["rows"]:
         if "flags" in row:
             row["profiles"]=profiles(row)
+        row["family"]=row["id"] in member
     return dict(seq=seq,stats=library.stats,**result)
 
 
@@ -140,7 +155,7 @@ if not library.stats["recovered"]:
 component=st.components.v2.component("inklings_gallery",
     html=(ROOT/"gallery.html").read_text(encoding="utf8"),
     css=(ROOT/"gallery.css").read_text(encoding="utf8"),
-    js=(ROOT/"photo.js").read_text(encoding="utf8")+(ROOT/"partner.js").read_text(encoding="utf8")+(ROOT/"compare.js").read_text(encoding="utf8")+(ROOT/"gallery.js").read_text(encoding="utf8"))
+    js=(ROOT/"photo.js").read_text(encoding="utf8")+(ROOT/"partner.js").read_text(encoding="utf8")+(ROOT/"compare.js").read_text(encoding="utf8")+(ROOT/"families.js").read_text(encoding="utf8")+(ROOT/"gallery.js").read_text(encoding="utf8"))
 q=(st.session_state.get("ink_gallery") or {}).get("request") or {"shuffle":st.session_state.first_shuffle}
 payload=respond(library,q)
 payload["rules"]=RULES

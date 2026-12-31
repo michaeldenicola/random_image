@@ -38,7 +38,7 @@ export default function(component){
   $("quality").onclick=()=>{saved.compact=!saved.compact;theme();save();render()};
   const nonce=()=>Math.random().toString(36).slice(2);
   function send(q){setStateValue("request",q)}
-  const tab=()=>nav.forEach(b=>b.classList.toggle("on",b.textContent===(mode==="Compare"?"Styles":mode)));
+  const tab=()=>nav.forEach(b=>b.classList.toggle("on",b.textContent===(["Compare","Families"].includes(mode)?"Styles":mode)));
   function updateBoards(){
     $("board").replaceChildren(...boards.map((b,i)=>new Option(b.name+" ("+b.ids.length+")",i)));
     $("board").value=board;
@@ -155,8 +155,8 @@ export default function(component){
   function reset(){for(const id of [...fields,"search"])$(id).value=""}
   function section(name,start=0){
     clearTimeout(queryTimer);mode=name;tab();
-    for(const id of ["stats","styles","partner","compare"])$(id).hidden=name.toLowerCase()!==id;
-    $("library").hidden=["Stats","Styles","Partner","Compare"].includes(name);
+    for(const id of ["stats","styles","partner","compare","families"])$(id).hidden=name.toLowerCase()!==id;
+    $("library").hidden=["Stats","Styles","Partner","Compare","Families"].includes(name);
     $("boards").hidden=name!=="Saved";
     $("shuffle").hidden=!["Discover","Today"].includes(name);
     $("dayBar").hidden=name!=="Today";
@@ -218,6 +218,7 @@ export default function(component){
     }
     if(mode==="Partner"){send({...q,...maker.question()});return}
     if(mode==="Compare"){send({...q,...versions.question()});return}
+    if(mode==="Families"){send({...q,...tree.question()});return}
     if(mode==="Saved")q.ids=boards[board].ids;
     if(mode==="Photo"){
       q.photo=photo.vectors();
@@ -316,7 +317,7 @@ export default function(component){
     $("sheet").textContent="Ready";
   }
   function render(){
-    if(["Styles","Stats","Partner","Compare"].includes(mode))return;
+    if(["Styles","Stats","Partner","Compare","Families"].includes(mode))return;
     observer.disconnect();visible.clear();
     const grid=$("grid");grid.replaceChildren();
     cols=Number($("columns").value)||Number(getComputedStyle(app).getPropertyValue("--cols"))||4;
@@ -360,7 +361,7 @@ export default function(component){
     $("catalogPrompt").open=false;
     $("catalogPrompt").querySelector("p").textContent=r.catalog_prompt||"";
     $("pin").textContent=boards[0].ids.includes(r.id)?"Unpin":"Pin";
-    $("similar").disabled=!r.similar;
+    $("similar").disabled=!r.similar;$("familyOfThis").hidden=!r.family;
     $("previous").disabled=i===0;$("following").disabled=i===rows.length-1;
     $("prompt").textContent=tidyPrompt(r.prompt||"")||"No public prompt recorded.";
     $("copy").disabled=$("build").disabled=!r.prompt||offLimits(r.prompt,data.rules);$("copy").disabled=!r.prompt;$("copy").textContent="Copy prompt";
@@ -468,6 +469,7 @@ export default function(component){
     request="";setStats(d.stats);rows=d.rows;offset=d.offset;total=d.total;
     if(d.ideas){maker.show(d.ideas);return}
     if(d.compare){versions.show(d);return}
+    if(d.families){tree.show(d);return}
     if(d.cards){codes(d.cards);return}
     $("recovered").hidden=["Similar","Today","Photo"].includes(mode)||!stats.recovered;
     $("recovered").classList.toggle("accent",$("source").value==="recovered");
@@ -502,6 +504,13 @@ export default function(component){
     rowAt:id=>{const index=rows.findIndex(r=>r.id===id);return {index,row:rows[index]}},
     picture:(img,id)=>{source(img,rows.find(r=>r.id===id));observer.observe(img)}});
   $("compareOpen").onclick=()=>{versions.reset();section("Compare")};
+  const tree=familyTree({$,el,button,fmt,view,
+    ask:start=>{if(mode==="Families")query(start)},
+    rowAt:id=>{const index=rows.findIndex(r=>r.id===id);return {index,row:rows[index]}},
+    picture:(img,id)=>{source(img,rows.find(r=>r.id===id));observer.observe(img)}});
+  $("familyOpen").onclick=()=>{tree.reset();section("Families")};
+  $("familyClose").onclick=()=>section("Styles");
+  $("familyOfThis").onclick=()=>{const id=rows[active].id;$("viewer").close();reset();tree.reset(id);section("Families")};
   $("compareClose").onclick=()=>section("Styles");
   $("build").onclick=()=>{const r=rows[active];$("viewer").close();maker.load(r);section("Partner")};
   tab();

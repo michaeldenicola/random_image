@@ -166,3 +166,14 @@ button.card{display:flex;flex-direction:column;justify-content:flex-start;align-
 #photoCanvas{max-width:46%;max-height:300px;border-radius:14px;border:1px solid var(--line);cursor:crosshair;touch-action:none}
 #photo #photoStatus{margin:12px 0 0}
 #photoStatus:empty{display:none}
+#familyFind{flex:1 1 210px}
+#familyCards{margin:16px 0}
+#familyCards .strip{aspect-ratio:3/2}
+#familyCards .said{display:-webkit-box;-webkit-line-clamp:3;padding:0;margin:10px 12px 4px}
+#familyTitle{font-size:clamp(20px,2.4vw,30px);line-height:1.3;overflow-wrap:anywhere}
+.step{border-top:1px solid var(--line);padding:18px 0 10px}
+.step h2{font:600 22px/1.2 Georgia,serif;margin:0}
+.step h2 span{font:500 13px system-ui;margin-left:12px;opacity:.75}
+.step .line{align-items:baseline;gap:4px 14px;flex-wrap:wrap}
+.step .proof{color:var(--accent)}
+.step .version{border:0;grid-template-columns:repeat(auto-fill,minmax(min(170px,46%),1fr))}

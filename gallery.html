@@ -29,7 +29,7 @@
 <div class="line info"><p id="count" role="status"></p><button id="recovered" hidden>Recovered</button><button id="quality">Compact previews</button></div>
 <div id="grid"></div><div class="bar pager"><button id="prev">← Previous</button><button id="top">↑ Top</button><button id="next">Next →</button></div>
 </section>
-<section id="styles" hidden><small>PROMPT DNA</small><div class="line"><h1>Style Explorer</h1><button id="compareOpen">Compare Niji versions</button></div><p id="styleSummary"></p>
+<section id="styles" hidden><small>PROMPT DNA</small><div class="line"><h1>Style Explorer</h1><div class="bar"><button id="familyOpen">Design families</button><button id="compareOpen">Compare Niji versions</button></div></div><p id="styleSummary"></p>
 <div class="bar"><input id="findCode" type="search" placeholder="Search code or URL" aria-label="Search style references">
 <select id="styleType" aria-label="Reference type"><option value="">All references</option><option value="number">Numeric codes</option><option value="url">Image links</option></select>
 <select id="styleSource" aria-label="Image source"><option value="">All sources</option><option value="created">Created</option><option value="likes">Likes</option><option value="recovered">Recovered</option></select>
@@ -42,6 +42,13 @@
 <div id="compareCards" class="cards"></div><div class="bar"><button id="comparePrev">← Previous</button><span id="compareRange"></span><button id="compareNext">Next →</button></div></div>
 <div id="compareOne" hidden><div class="bar"><button id="compareBack">← All comparisons</button><button id="compareAll">See all in Gallery</button></div>
 <small id="compareKind"></small><h1 id="compareCode"></h1><div id="compareBody"></div><div class="bar pager"><button id="compareMore">Show more</button></div></div></section>
+<section id="families" hidden><div id="familyList"><small>ONE IDEA, GRID BY GRID</small><h1>Design families</h1>
+<p>Pictures you made together, and later grids that grew from them or reused the same description. Suggestive pictures are left out.</p>
+<div class="bar"><button id="familyClose">← All styles</button><input id="familyFind" type="search" placeholder="Search, such as wolverine" aria-label="Search families">
+<select id="familySort" aria-label="Sort families"><option value="">Most grids</option><option value="new">Newest</option></select></div>
+<div id="familyCards" class="cards"></div><div class="bar"><button id="familyPrev">← Previous</button><span id="familyRange"></span><button id="familyNext">Next →</button></div></div>
+<div id="familyOne" hidden><div class="bar"><button id="familyBack">← All families</button></div>
+<small id="familySummary"></small><h1 id="familyTitle"></h1><p id="familyKey"></p><div id="familyBody"></div></div></section>
 <section id="partner" hidden><small>BUILT FROM YOUR LIBRARY</small><h1>Prompt Partner</h1>
 <div id="desk"><div id="maker">
 <label for="idea">Describe the picture, or paste an old prompt to update it</label><textarea id="idea" rows="4" placeholder="Samurai girl on a rooftop in neon rain"></textarea>
@@ -57,7 +64,7 @@
 <footer><button id="refresh">Reload library</button><a href="?classic=1" target="_self">Classic browser ↗</a></footer>
 <dialog id="viewer"><div id="spread"><div id="art"><img id="large" alt="Selected artwork"></div><aside>
 <div class="line"><small id="label"></small><button id="close">Close</button></div>
-<div class="bar"><button id="previous">←</button><button id="following">→</button><button id="pin">Pin</button><button id="similar" class="accent">Find similar</button></div>
+<div class="bar"><button id="previous">←</button><button id="following">→</button><button id="pin">Pin</button><button id="similar" class="accent">Find similar</button><button id="familyOfThis" hidden>See family</button></div>
 <div class="bar"><select id="saveTo" aria-label="Add to board"></select><button id="add">Add</button></div>
 <p id="prompt"></p><small>Prompt DNA</small><div id="dna"></div><div id="refs" class="bar"></div><p id="redaction" hidden>Private references or profile details omitted.</p>
 <details id="catalogPrompt" hidden><summary>Earlier catalog prompt</summary><p></p></details>
